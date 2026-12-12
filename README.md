@@ -1,0 +1,23 @@
+# Inventory Manager
+
+A bilingual inventory app built for a small shop and warehouse in France. The team shares one stock count and can switch between French and English.
+
+Scan a barcode or QR code, upload a product photo, or search by name. Add an entire delivery at once, then record sales as items leave the shop. Each sale updates the shared balance and keeps the original selling price in euros.
+
+- **Staff** can add products, receive stock and record sales.
+- **Managers** can also correct quantities, change prices and reverse mistakes.
+- **Admins** manage team access and create encrypted backups with product photos.
+
+## Run locally
+
+Use Node.js 24, npm and PostgreSQL 16 on macOS or Linux. Make sure `initdb`, `pg_ctl` and `postgres` are on your PATH. Run as a regular user.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open [Inventory Manager](http://127.0.0.1:4217/) and create the first Admin account. The app starts its own local PostgreSQL database. Use sample products and keep this development server private.
+
+See the [user guide](docs/guide.md) for sample labels, backup and recovery instructions, and tests.

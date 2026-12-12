@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280" viewBox="0 0 420 280">
+<defs>
+ <linearGradient id="glass"><stop stop-color="#213215"/><stop offset=".18" stop-color="#707c29"/><stop offset=".45" stop-color="#525c15"/><stop offset=".84" stop-color="#293807"/><stop offset="1" stop-color="#44560f"/></linearGradient>
+ <linearGradient id="gold"><stop stop-color="#704818"/><stop offset=".4" stop-color="#fad583"/><stop offset=".8" stop-color="#a97a22"/><stop offset="1" stop-color="#d4ae44"/></linearGradient>
+</defs>
+<rect width="420" height="280" fill="#edf0e3"/>
+<ellipse cx="211" cy="248" rx="68" ry="7" fill="#cfd5c1"/>
+<g transform="translate(210 0)">
+<path d="M-16 44H16V76Q16 84 32 91Q46 98 46 115V234Q46 247 34 247H-34Q-46 247-46 234V115Q-46 98-32 91Q-16 84-16 76Z" fill="url(#glass)"/>
+<rect x="-18" y="30" width="36" height="30" rx="4" fill="url(#gold)"/>
+<path d="M-18 50H18" stroke="#674914" stroke-width="2"/>
+<path d="M-36 110V232" stroke="white" opacity=".22" stroke-width="6" stroke-linecap="round"/>
+<rect x="-45" y="124" width="90" height="95" rx="2" fill="#fff7d9"/>
+<g text-anchor="middle" fill="#334018" font-family="sans-serif"><text y="151" font-size="21" font-weight="bold">OLIVA</text><text y="209" font-size="12">500 ml</text></g>
+<path d="M-15 182Q-10 161 17 158" fill="none" stroke="#39633b" stroke-width="3"/>
+<path d="M1 164Q5 150 22 157Q16 168 1 164 M-5 170Q-29 170-26 155Q-8 154-5 170" fill="#74873a"/>
+<ellipse rx="9" ry="12" cx="-10" cy="182" fill="#303522"/><ellipse rx="9" ry="12" cx="8" cy="179" fill="#687c23"/>
+</g></svg>

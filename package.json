@@ -1,0 +1,35 @@
+{
+  "name": "inventory-manager-local",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "start": "node --experimental-strip-types server/start.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:browser": "node --experimental-strip-types server/db.ts && PLAYWRIGHT_BROWSERS_PATH=.cache/browsers playwright test",
+    "restore": "node --experimental-strip-types server/restore-cli.ts",
+    "recovered": "node --experimental-strip-types server/start.ts --recovered",
+    "samples": "node tests/labels.mjs",
+    "db:stop": "node --experimental-strip-types server/db.ts stop"
+  },
+  "dependencies": {
+    "@zxing/browser": "0.2.1",
+    "@zxing/library": "0.23.0",
+    "lucide-react": "1.91.0",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "bwip-js": "4.11.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

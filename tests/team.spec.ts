@@ -1,0 +1,232 @@
+import { trial as test, expect, post, user } from './local.ts'
+import type { Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { readdirSync } from 'node:fs'
+
+const click = (p: Page, name: string | RegExp) =>
+  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
+const openAccount = (p: Page) => click(p, /· (Admin|Staff|Manager)/)
+const english = async (p: Page) => {
+  await p.goto('/')
+  await click(p, 'Switch to English')
+}
+const signIn = async (page: Page, account: ReturnType<typeof user>, first = false) => {
+  await english(page)
+  await page.getByLabel('Username').fill(account.name)
+  await page.getByLabel('Password').fill(account.password)
+  await click(page, first ? 'Create Admin account' : 'Sign in')
+  await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
+}
+const receipt = (name: string) => ({
+  mode: 'receive',
+  key: randomUUID(),
+  target: { create: { name, cents: 650 } },
+  quantity: 120,
+})
+
+test('Staff sale updates Admin, Manager and Staff, with restricted changes and a named history', async ({
+  page: admin,
+  browser,
+  baseURL,
+}, info) => {
+  test.setTimeout(55000)
+  const url = baseURL!
+  const account = user('admin')
+  const operator = user('sam')
+  const manager = user('jules')
+  const staff = await browser.newPage({ baseURL: url, viewport: { width: 390, height: 844 } })
+  const supervisor = await browser.newPage({ baseURL: url, viewport: { width: 390, height: 844 } })
+  try {
+    await signIn(admin, account, true)
+    await openAccount(admin)
+    await admin.getByText('Add team member', { exact: true }).click()
+    for (const [person, role] of [
+      [operator, 'staff'],
+      [manager, 'manager'],
+    ] as const) {
+      await admin.getByLabel('Username').fill(person.name)
+      await admin.getByLabel('Temporary password').last().fill(person.password)
+      await admin.getByRole('combobox', { name: 'Role' }).selectOption(role)
+      await click(admin, 'Create account')
+      await expect(admin.locator('summary').filter({ hasText: person.name })).toBeVisible()
+    }
+    await admin.getByText('Add team member', { exact: true }).click()
+    await admin.getByText('Settings', { exact: true }).click()
+    await admin.getByLabel('Shop name').fill('Test Market')
+    await click(admin, 'Save settings')
+    await expect(admin.getByRole('status')).toContainText('Saved')
+    await admin.screenshot({ path: '.cache/' + info.project.name + '-team.png', fullPage: true })
+    await click(admin, 'Back')
+    await signIn(staff, operator)
+    await signIn(supervisor, manager)
+    await expect(staff.getByText(/Test Market/)).toBeVisible()
+    await click(staff, 'Try a sample product')
+    await click(staff, 'Oil 500 ml')
+    await staff.getByLabel('Product name').fill('Oliva 500 ml')
+    await staff.getByLabel('Units received').fill('120')
+    await staff.getByLabel('Unit price (€)').fill('6.50')
+    await click(staff, 'Add 120 units')
+    for (const p of [staff, supervisor, admin]) await expect(p.locator('.product b')).toHaveText('120')
+    await click(staff, /Oliva/)
+    await expect(staff.getByRole('button', { name: 'Price and stock' })).toHaveCount(0)
+    await click(staff, 'Sell')
+    await staff.getByLabel('Quantity').fill('3')
+    await click(staff, /Sell 3 units/)
+    for (const p of [staff, admin, supervisor]) await expect(p.locator('.product b')).toHaveText('117')
+    await staff.screenshot({ path: '.cache/' + info.project.name + '-staff.png', fullPage: true })
+    await click(supervisor, /Oliva/)
+    await expect(supervisor.locator('.movement').first()).toContainText('sam')
+    await click(supervisor, 'Price and stock')
+    await supervisor.getByLabel('New unit price (€)').fill('6.90')
+    await click(supervisor, 'Update price')
+    await expect(supervisor.locator('.movement').first()).toContainText('€6.50 → €6.90')
+    await click(supervisor, 'Price and stock')
+    await click(supervisor, 'Stock')
+    await supervisor.getByLabel('Actual count').fill('116')
+    await expect(supervisor.getByRole('button', { name: 'Confirm correction' })).toBeDisabled()
+    await supervisor.getByLabel('Reason for correction').fill('Broken bottle')
+    await click(supervisor, 'Confirm correction')
+    await expect(supervisor.locator('.movement')).toHaveCount(4)
+    await expect(supervisor.locator('.movement').first()).toContainText('Broken bottle')
+    await expect(supervisor.locator('.movement').nth(2)).toContainText('€6.50')
+    await expect(admin.locator('.product b')).toHaveText('116')
+    await expect(staff.locator('.product')).toContainText('€6.90')
+    await supervisor.screenshot({ path: '.cache/' + info.project.name + '-manager.png', fullPage: true })
+    await openAccount(staff)
+    await click(staff, 'Sign out')
+    await expect(staff.getByRole('button', { name: 'Sign in' })).toBeVisible()
+    await expect(staff.getByText(/Oliva/)).toHaveCount(0)
+    expect((await staff.request.get('/api/inventory')).status()).toBe(401)
+  } finally {
+    await staff.close()
+    await supervisor.close()
+  }
+})
+
+test('private inventory, photos, protected files, active roles and session revocation', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const url = baseURL!
+  const a = page.request
+  const p = await browser.newPage({ baseURL: url })
+  const b = p.request
+  const staff = user('staff')
+  const send = (path: string, data: object) => post(b, url, path, data)
+  const manage = (data: object) => post(a, url, 'team', data)
+  try {
+    expect((await post(a, url, 'setup', user('owner'))).status()).toBe(200)
+    expect((await send('setup', user('second'))).status()).toBe(403)
+    const members = await (await manage({ ...staff, action: 'add', role: 'staff' })).json()
+    const { id } = members.find((u: { name: string }) => u.name === 'staff')
+    const change = receipt('Sample')
+    expect((await post(a, url, 'stock', change)).status()).toBe(200)
+    await page.goto('/')
+    await click(page, /Sample/)
+    await click(page, 'Photo et code')
+    await page.locator('summary').click()
+    await click(page, 'Huile 500 ml')
+    await click(page, 'Enregistrer')
+    await expect(page.getByText('Fiche mise à jour')).toBeVisible()
+    const photo = await page.locator('.hero img').getAttribute('src')
+    const js = readdirSync('dist/assets').find(
+      (name) => name.startsWith('main-') && name.endsWith('.js'),
+    )
+    expect(js).toBeTruthy()
+    for (const path of ['/api/inventory', '/api/team', photo!, '/assets/' + js]) {
+      expect((await b.get(path)).status()).toBe(401)
+    }
+    expect((await send('stock', receipt('Blocked'))).status()).toBe(401)
+    expect((await send('login', staff)).status()).toBe(200)
+    expect((await b.get(photo!)).headers()['content-type']).toBe('image/jpeg')
+    const target = { id: change.key, count: 120, cents: 650 }
+    const adj = { ...target, kind: 'price', key: randomUUID(), value: 730 }
+    expect((await send('adjust', adj)).status()).toBe(403)
+    expect(
+      (
+        await send('adjust', {
+          ...target,
+          kind: 'correction',
+          key: randomUUID(),
+          value: 90,
+          reason: 'test',
+        })
+      ).status(),
+    ).toBe(403)
+    expect((await send('stock', { ...receipt('Fake'), role: 'admin' })).status()).toBe(400)
+    expect((await send('team', { action: 'role', id, role: 'manager' })).status()).toBe(403)
+    expect((await manage({ action: 'role', id, role: 'manager' })).status()).toBe(200)
+    expect((await send('adjust', adj)).status()).toBe(200)
+    expect((await send('settings', { name: 'Other' })).status()).toBe(403)
+    expect((await b.get('/api/team')).status()).toBe(403)
+    expect((await manage({ action: 'role', id, role: 'staff' })).status()).toBe(200)
+    expect((await send('adjust', { ...adj, key: randomUUID(), cents: 730, value: 500 })).status()).toBe(
+      403,
+    )
+    expect((await manage({ action: 'active', id, active: false })).status()).toBe(200)
+    expect((await b.get(photo!)).status()).toBe(401)
+    expect((await b.get('/api/inventory')).status()).toBe(401)
+    expect((await send('login', staff)).status()).toBe(401)
+    await manage({ action: 'active', id, active: true })
+    expect((await send('login', staff)).status()).toBe(200)
+    const replacement = user('staff')
+    await manage({ action: 'reset', id, password: replacement.password })
+    expect((await b.get('/api/inventory')).status()).toBe(401)
+    expect((await send('login', staff)).status()).toBe(401)
+    expect((await send('login', replacement)).status()).toBe(200)
+    await manage({ action: 'signout', id })
+    expect((await b.get('/api/inventory')).status()).toBe(401)
+  } finally {
+    await p.close()
+  }
+})
+
+test('parallel request retries and conflicting sales commit at most once', async ({ page, baseURL }) => {
+  const send = (path: string, data: object) => post(page.request, baseURL!, path, data)
+  await send('setup', user('admin'))
+  const first = receipt('Jar')
+  const results = await Promise.all([send('stock', first), send('stock', first)])
+  expect(results.map((x) => x.status())).toEqual([200, 200])
+  const sale = {
+    key: randomUUID(),
+    mode: 'sell',
+    target: { id: first.key, expectedCount: 120, cents: 650 },
+    quantity: 120,
+  }
+  const both = await Promise.all([send('stock', sale), send('stock', { ...sale, key: randomUUID() })])
+  expect(both.map((x) => x.status()).sort()).toEqual([200, 409])
+  const data = await (await page.request.get('/api/inventory')).json()
+  expect(data.items[0].count).toBe(0)
+  expect(data.items[0].history).toHaveLength(2)
+  expect(data.items[0].history[0].actor).toBe('admin')
+})
+
+test('password change and sign-out clear access and reload preserves the saved stock', async ({
+  page,
+  baseURL,
+}) => {
+  const account = user('demo')
+  await signIn(page, account, true)
+  const created = await post(page.request, baseURL!, 'stock', receipt('Coffee'))
+  expect(created.status()).toBe(200)
+  await openAccount(page)
+  const replacement = user('demo')
+  await page.getByText('Change my password', { exact: true }).click()
+  await page.getByLabel('Current password').fill(account.password)
+  await page.getByLabel('New password').fill(replacement.password)
+  await click(page, 'Update password')
+  await expect(page.getByRole('status')).toHaveText('Saved')
+  await click(page, 'Sign out')
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  expect((await post(page.request, baseURL!, 'login', account)).status()).toBe(401)
+  expect((await post(page.request, baseURL!, 'login', replacement)).status()).toBe(200)
+  await page.reload()
+  await expect(page.locator('.product b')).toHaveText('120')
+  const mismatch = await page.request.post('/api/stock', {
+    headers: { Origin: baseURL!, 'X-Expected-Member': randomUUID() },
+    data: receipt('Wrong user'),
+  })
+  expect(mismatch.status()).toBe(401)
+  expect((await (await page.request.get('/api/inventory')).json()).items).toHaveLength(1)
+})

@@ -1,0 +1,27 @@
+# Dependencies, builds and test output
+node_modules/
+dist/
+.cache/
+coverage/
+playwright-report/
+test-results/
+*.log
+*.tsbuildinfo
+
+# Local inventory, backups and private configuration
+.local-db/
+*.imbackup
+*.dump
+*.backup
+*.sql.gz
+*.sqlite*
+.env*
+*.key
+*.pem
+.npmrc
+
+# Local planning material and editor files
+/docs/local/
+.DS_Store
+.idea/
+.vscode/
