@@ -651,3 +651,19 @@ select {
 .backup button {
   width: 100%;
 }
+.install-title,
+.install h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.install-title {
+  margin: 8px 0 16px;
+}
+.install-title img {
+  flex: none;
+  border-radius: 14px;
+}
+.install h3 svg {
+  color: var(--green);
+}

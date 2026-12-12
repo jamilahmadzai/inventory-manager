@@ -70,15 +70,19 @@ const adjust = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('reverse'), original: z.uuid(), reason: reasonText }),
 ])
 
-export async function snapshot(c: PoolClient): Promise<Product[]> {
-  const { rows } = await c.query(`
+export async function snapshot(c: PoolClient, since = '-1'): Promise<Product[]> {
+  const { rows } = await c.query(
+    `
     SELECT p.id,p.details,p.count,p.cents,p.photo IS NOT NULL AS image,
     jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
       'key',m.request_id,'reverses',m.reverses,'at',floor(extract(epoch from m.recorded)*1000),
       'actor',a.name,'kind',m.kind,'delta',m.delta,'balance',m.balance,'cents',m.cents,
       'totalCents',m.total_cents,'oldPrice',m.old_price,'reason',m.reason)) ORDER BY m.seq DESC) AS history
     FROM products p JOIN movements m ON p.id=m.product_id JOIN members a ON a.id=m.member_id
-    GROUP BY p.id ORDER BY max(m.seq) DESC`)
+    WHERE p.changed_revision > $1
+    GROUP BY p.id ORDER BY p.changed_revision DESC, max(m.seq) DESC`,
+    [since],
+  )
   return rows.map((p) => ({
     ...p.details,
     id: p.id,
@@ -181,8 +185,10 @@ export async function commit(c: PoolClient, user: Member, body: unknown) {
 
 export async function writeStock(c: PoolClient, user: Member, path: string, body: unknown) {
   const items = await snapshot(c)
+  let changedId: string
   if (path === '/api/reference') {
     const edit = reference.parse(body)
+    changedId = edit.id
     const product = updateReference(items, edit).find((p) => p.id === edit.id)!
     const { id, photo, history, count, cents, ...rest } = product
     await c.query('UPDATE products SET details=$1,photo=coalesce($2,photo) WHERE id=$3', [
@@ -258,6 +264,7 @@ export async function writeStock(c: PoolClient, user: Member, path: string, body
     if (!('target' in command && 'create' in command.target)) {
       await c.query('UPDATE products SET count=$1,cents=$2 WHERE id=$3', [balance, price, id])
     }
+    changedId = id
     await c.query(
       `INSERT INTO movements(request_id,fingerprint,product_id,member_id,kind,delta,balance,cents,old_price,reason,reverses)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -276,5 +283,9 @@ export async function writeStock(c: PoolClient, user: Member, path: string, body
       ],
     )
   }
-  await c.query('UPDATE shop SET revision=revision+1')
+  await c.query(
+    `WITH change AS (UPDATE shop SET revision=revision+1 RETURNING revision)
+    UPDATE products SET changed_revision=change.revision FROM change WHERE id=$1`,
+    [changedId],
+  )
 }

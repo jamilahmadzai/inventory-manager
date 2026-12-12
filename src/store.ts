@@ -8,10 +8,11 @@ export function bindAccount(member?: Member) {
   expectedMember = member?.id
 }
 
-export async function api<T = unknown>(path: string, body?: unknown): Promise<T> {
+export async function api<T = unknown>(path: string, body?: unknown, revision?: string): Promise<T> {
   let response: Response
   try {
     const headers = new Headers()
+    if (revision) headers.set('X-Inventory-Revision', revision)
     if (expectedMember) headers.set('X-Expected-Member', expectedMember)
     if (body !== undefined) headers.set('Content-Type', 'application/json')
     response = await fetch('/api/' + path, {
@@ -34,4 +35,22 @@ export async function api<T = unknown>(path: string, body?: unknown): Promise<T>
   if (response.status >= 500 || !data) throw new InventoryError('offline')
   if (!response.ok) throw new InventoryError(data.error ?? 'offline')
   return data
+}
+
+// Merge against the exact snapshot used for this request, even if a concurrent
+// read finishes first. The caller ignores responses older than its current view.
+export async function sync(
+  base: Snapshot | undefined,
+  path = 'inventory',
+  body?: unknown,
+): Promise<Snapshot> {
+  const { updates, ...data } = await api<Snapshot & { updates?: Product[] }>(
+    path,
+    body,
+    base?.items ? base.revision : undefined,
+  )
+  if (!updates) return data
+  if (!base?.items) throw new InventoryError('offline')
+  const changed = new Set(updates.map((item) => item.id))
+  return { ...data, items: [...updates, ...base.items.filter((item) => !changed.has(item.id))] }
 }

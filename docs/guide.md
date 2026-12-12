@@ -6,7 +6,7 @@
 
 1. On the first visit, choose a username and a unique password of 10–128 characters to create the **Admin** account. Complete setup on a trusted computer. The first local visitor can claim this account. Keep the password safe. There is no email recovery for the sole Admin in this trial.
 2. Tap your username under **Inventory / Inventaire**, then **Add team member / Ajouter un membre**. Create a separate account for each Manager and Staff member. Everyone can change their own password here. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
-3. To try two roles at once, use different browsers or separate browser profiles on this computer. Tabs in the same profile share a login. Active sessions refresh the shared inventory roughly every two seconds.
+3. To try two roles at once, use different browsers or separate browser profiles on this computer. Tabs in the same profile share a login. Active sessions refresh the shared inventory roughly every four seconds.
 
 | Role | Permissions |
 |---|---|
@@ -15,6 +15,29 @@
 | Admin / Administrateur | All Manager actions plus control of accounts, roles, shop settings and [encrypted backups](#back-up-at-closing-time). |
 
 **Local only.** The shared PostgreSQL trial starts empty. It leaves the earlier browser-only data untouched and does not import it. Stock, photos and history persist across restarts. This trial runs only on the development computer. Hosting, phone installation and live backups are pending.
+
+## Install on a phone
+
+The current preview runs on the development computer. A phone will need the approved private HTTPS address. Keep the local server private. The public source repository contains no hosted shop or employee accounts.
+
+After private deployment, open the link, sign in with your own account, then tap your name → **Install on phone / Installer sur le téléphone**. Use **Install on this device** if your browser offers it. Otherwise follow the steps for your phone.
+
+| Device | English | Français |
+|---|---|---|
+| [iPhone · Safari](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) | Share → Add to Home Screen → turn on Open as Web App → Add | Partager → Sur l’écran d’accueil → activer Ouvrir comme app web → Ajouter |
+| [Android · Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en) | Menu → Install and create shortcut → Install | Menu → Installer et créer un raccourci → Installer |
+
+Open the box icon from the home screen and sign in again if asked. The app requires a connection. A shortcut or a forwarded link alone grants no inventory access. If a team member loses a phone, the Admin should revoke that account’s sessions.
+
+## Pilot checklist
+
+Use only trial accounts and sample items. Have one iPhone user and one Android user on separate networks. Keep real stock out of the pilot until the owner reconciles the results.
+
+1. Check home-screen launch, language switching, text size, keyboard access and camera permission on each phone. Deny the camera once, then use an uploaded photo or search. Try similar packages and a carton label during a sale.
+2. Run the [two-person stock example](#reverse-a-mistake). Confirm 142 after both sales and 143 after reversing one. Repeat [simultaneous sales](#when-two-sales-overlap) and [connection loss](#if-the-connection-drops) using test items.
+3. Close and reopen both apps. Confirm balances match, a disabled account loses access, and a forwarded link opens sign-in. After a controlled update, relaunch both home-screen icons and check for the new version without losing history.
+4. Have the Admin [save and verify a backup](#back-up-at-closing-time) from each phone. Rehearse a separate restore and confirm the owner knows which later changes would need to be recorded again.
+5. Check usage and availability on the actual host, including a period without service. Compare the final inventory with a physical count and resolve discrepancies before planning a cutover.
 
 ## Try one complete delivery and sale
 
@@ -65,7 +88,7 @@ With 10 units in stock, have two people open a sale for one unit each in separat
 
 ## If the connection drops
 
-An open app keeps the last confirmed stock visible and disables new saves when it detects a disconnection. It checks for changes on reconnect, on return to the foreground and about every two seconds while visible. An open form keeps its preview until you submit. Review any stock or price conflict before confirming again. Opening the app from scratch needs a connection.
+An open app keeps the last confirmed stock visible and disables new saves when it detects a disconnection. It checks for changes on reconnect, on return to the foreground and about every four seconds while visible. An open form keeps its preview until you submit. Review any stock or price conflict before confirming again. Opening the app from scratch needs a connection.
 
 - Reopen this same address in the same browser profile and sign in as the same person. Keep browser storage intact. **Check request / Vérifier la demande** looks up the original transaction. If the server already recorded it, the app shows the saved result and current inventory.
 - If the request is still pending, check the product and quantity. Use **Retry save / Réessayer** or **Discard request / Annuler la demande**. The server rechecks stock, price and permissions. If the server cannot be reached, reconnect before continuing. Avoid entering the same sale again.
@@ -132,7 +155,7 @@ PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/browsers" ./node_modules/.bin/playwright i
 npm --prefix "$PWD" --workspaces=false run test:browser
 ```
 
-Build first. Browser tests start the project database if needed and run each journey against a separate disposable database and HTTP listener. They use isolated browser profiles and synthetic media. The [backup tests](../tests/backup.spec.ts) exercise encrypted download, reopening, verification, changed photos, invalid files, isolated restore, access reset and separation of the two databases. The [team tests](../tests/team.spec.ts) cover shared balances, role changes, password resets and concurrent requests. The [sales tests](../tests/sales.spec.ts) verify two-session sales, original prices, reversal permissions, concurrent and interrupted reversals, offline restrictions and reconnection. The [receiving tests](../tests/receiving.spec.ts) check carton conversion, linking, duplicate suggestions, consecutive receipts and upload failures. The [recovery tests](../tests/recovery.spec.ts) exercise simultaneous sales, interrupted requests, duplicate taps, stale prices and server totals. The test scanner consumes a video stream from a canvas. Physical phone cameras still require testing. The [photo comparison test](../tests/photos.spec.ts) reports the rank of the correct product, number of suggestions and elapsed time. The app compares colour patterns at four rotations after adjusting for light levels. Similar packages and changing backgrounds can still mislead it.
+Build first. Browser tests start the project database if needed and run each journey against a separate disposable database and HTTP listener. They use isolated browser profiles and synthetic media. The [backup tests](../tests/backup.spec.ts) exercise encrypted download, reopening, verification, changed photos, invalid files, isolated restore, access reset and separation of the two databases. The [pilot tests](../tests/pilot.spec.ts) check authenticated installation metadata, signed-out access, camera denial, service interruption and synchronization of changed products. They do not install on real phones. The [team tests](../tests/team.spec.ts) cover shared balances, role changes, password resets and concurrent requests. The [sales tests](../tests/sales.spec.ts) verify two-session sales, original prices, reversal permissions, concurrent and interrupted reversals, offline restrictions and reconnection. The [receiving tests](../tests/receiving.spec.ts) check carton conversion, linking, duplicate suggestions, consecutive receipts and upload failures. The [recovery tests](../tests/recovery.spec.ts) exercise simultaneous sales, interrupted requests, duplicate taps, stale prices and server totals. The test scanner consumes a video stream from a canvas. Physical phone cameras still require testing. The [photo comparison test](../tests/photos.spec.ts) reports the rank of the correct product, number of suggestions and elapsed time. The app compares colour patterns at four rotations after adjusting for light levels. Similar packages and changing backgrounds can still mislead it.
 
 React and TypeScript provide the bilingual screens. ZXing reads codes locally, Lucide supplies icons, and the local Node server commits the count and history together in PostgreSQL. Test graphics are original illustrations. The PNG labels were generated with bwip-js using `npm run samples`. Exact dependency versions are in the lockfile. Vite reports two non-blocking Lucide client directive warnings in the frontend build.
 

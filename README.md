@@ -20,4 +20,4 @@ npm start
 
 Open [Inventory Manager](http://127.0.0.1:4217/) and create the first Admin account. The app starts its own local PostgreSQL database. Use sample products and keep this development server private.
 
-See the [user guide](docs/guide.md) for sample labels, backup and recovery instructions, and tests.
+See the [user guide](docs/guide.md) for sample labels, [phone installation and pilot checks](docs/guide.md#install-on-a-phone), backups and tests.

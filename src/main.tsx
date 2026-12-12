@@ -14,7 +14,8 @@ import {
   normalized,
   money,
 } from './inventory.ts'
-import { api, type Snapshot } from './store.ts'
+import { api, sync, type Snapshot } from './store.ts'
+import { useInstall } from './Install.tsx'
 import { Team, roleLabel } from './Team.tsx'
 import { Amend, type BulkMode } from './Amend.tsx'
 import { Identify } from './Identify.tsx'
@@ -36,9 +37,10 @@ type Screen =
   | { page: 'entry'; mode: Mode; selection: Selection }
 
 export default function App({ initialUser, recovered }: { initialUser: Member; recovered?: boolean }) {
+  const installation = useInstall()
   const [user, setUser] = useState(initialUser)
   const [shop, setShop] = useState('')
-  const revision = useRef('-1')
+  const latest = useRef<Snapshot | undefined>(undefined)
   const [lang, setLang] = useState<Language>(() =>
     localStorage.getItem('trial-language') === 'en' ? 'en' : 'fr',
   )
@@ -67,9 +69,9 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         return
       }
       setUser(data.user)
-      if (BigInt(data.revision) < BigInt(revision.current)) return
+      if (latest.current && BigInt(data.revision) < BigInt(latest.current.revision)) return
       if (data.items) {
-        revision.current = data.revision
+        latest.current = data
         setItems(data.items)
         setScreen((s) =>
           s.page === 'details'
@@ -90,7 +92,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       if (reading || document.hidden || !navigator.onLine) return
       reading = true
       try {
-        const data = await api<Snapshot>('inventory?since=' + revision.current)
+        const data = await sync(latest.current)
         if (active && navigator.onLine) refresh(data)
       } catch {
         if (active) setFailed(true)
@@ -103,7 +105,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     window.addEventListener('offline', offline)
     window.addEventListener('online', read)
     void read()
-    const timer = window.setInterval(read, 1800)
+    const timer = window.setInterval(read, 4000)
     window.addEventListener('focus', read)
     document.addEventListener('visibilitychange', read)
     return () => {
@@ -168,7 +170,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         throw e instanceof InventoryError ? e : new InventoryError('storage')
       }
       try {
-        const data = await api<Snapshot>('commit', { key })
+        const data = await sync(latest.current, 'commit', { key })
         confirmed(data, key)
       } catch (e) {
         if (!(e instanceof InventoryError) || ['offline', 'login'].includes(e.message)) {
@@ -437,7 +439,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           save={async (change) => {
             setSaving(true)
             try {
-              const data = await api<Snapshot>('reference', change)
+              const data = await sync(latest.current, 'reference', change)
               refresh(data)
               go({ page: 'details', item: data.items!.find((p) => p.id === change.id)!, updated: true })
             } finally {
@@ -540,7 +542,9 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         ) : (
           <p role="alert">{t('Accès refusé.', 'Access denied.')}</p>
         ))}
-      {screen.page === 'team' && <Team user={user} t={t} shop={shop} refresh={refresh} />}
+      {screen.page === 'team' && (
+        <Team installation={installation} user={user} t={t} shop={shop} refresh={refresh} />
+      )}
     </main>
   )
 }

@@ -15,6 +15,7 @@ const types: Record<string, string> = {
   '.js': 'text/javascript',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
 }
 async function payload(req: IncomingMessage) {
   let bytes = 0
@@ -68,7 +69,7 @@ export async function server(db: Pool, port = 0, recovered = false) {
       const url = new URL(req.url!, origin)
       const path = url.pathname === '/' ? '/index.html' : url.pathname
       if (!path.startsWith('/api/')) {
-        if (post || !/^\/(?:assets\/|samples\/)?[\w-]+\.(?:html|css|js|png|svg)$/.test(path))
+        if (post || !/^\/(?:assets\/|samples\/)?[\w-]+\.(?:html|css|js|png|svg|webmanifest)$/.test(path))
           return json({}, 404)
         if (!publicPaths.has(path) && !(await transaction(db, (c) => session(c, token))))
           return json({ error: 'login' }, 401)
@@ -131,6 +132,16 @@ export async function server(db: Pool, port = 0, recovered = false) {
           await writeStock(c, user, path, body)
         } else if (post || path !== '/api/inventory') return { data: {}, status: 404 }
         const shop = (await c.query('SELECT name,revision FROM shop FOR SHARE')).rows[0]
+        // The shop lock holds this revision steady until all requested rows are read.
+        const since = req.headers['x-inventory-revision']
+        if (
+          typeof since === 'string' &&
+          /^\d{1,19}$/.test(since) &&
+          BigInt(since) <= BigInt(shop.revision)
+        ) {
+          if (!post && since === shop.revision) return { data: { user, ...shop } }
+          return { data: { user, ...shop, updates: await snapshot(c, since) } }
+        }
         const unchanged = !post && url.searchParams.get('since') === shop.revision
         return { data: { user, ...shop, items: unchanged ? undefined : await snapshot(c) } }
       })

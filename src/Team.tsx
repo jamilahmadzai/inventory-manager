@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Install, type useInstall } from './Install.tsx'
 import { Backup } from './Backup.tsx'
 import { LogOut, Users } from 'lucide-react'
 import { api, type Snapshot } from './store.ts'
@@ -19,11 +20,13 @@ function fields(e: FormEvent<HTMLFormElement>) {
 }
 
 export function Team({
+  installation,
   user,
   t,
   shop,
   refresh,
 }: {
+  installation: ReturnType<typeof useInstall>
   user: Member
   t: Text
   shop: string
@@ -263,6 +266,7 @@ export function Team({
           </form>
         </details>
       </fieldset>
+      <Install {...installation} t={t} />
       <h3>{t('Essai local', 'Local trial')}</h3>
       <p>
         {t(

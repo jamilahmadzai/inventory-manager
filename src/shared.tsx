@@ -6,8 +6,12 @@ export type Text = (fr: string, en: string) => string
 export type UI = { t: Text; lang: Language }
 export type Selection = { item?: Product; input?: Input; carton?: boolean; scannedCode?: string }
 
-export function Photo({ item }: { item: Product }) {
-  return item.photo ? <img src={item.photo} alt="" /> : <Package size={32} aria-hidden="true" />
+export function Photo({ item, lazy }: { item: Product; lazy?: boolean }) {
+  return item.photo ? (
+    <img src={item.photo} alt="" loading={lazy ? 'lazy' : 'eager'} />
+  ) : (
+    <Package size={32} aria-hidden="true" />
+  )
 }
 
 export function ProductRow({
@@ -24,7 +28,7 @@ export function ProductRow({
   return (
     <button type="button" className="product" onClick={choose} disabled={disabled}>
       <span className="thumb">
-        <Photo item={item} />
+        <Photo item={item} lazy />
       </span>
       <span>
         <strong>{item.name}</strong>
