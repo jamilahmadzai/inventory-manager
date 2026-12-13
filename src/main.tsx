@@ -68,8 +68,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         window.location.reload()
         return
       }
-      setUser(data.user)
       if (latest.current && BigInt(data.revision) < BigInt(latest.current.revision)) return
+      setUser(data.user)
       if (data.items) {
         latest.current = data
         setItems(data.items)
@@ -123,9 +123,10 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       heading.current?.focus({ preventScroll: true })
   }, [screen.page])
   function go(next: Screen) {
-    if (next.page === 'details' && !next.updated) {
+    if (next.page === 'details') {
+      // A newer stock update may have arrived while the save reply was in flight.
       const id = next.item.id
-      next = { ...next, item: items.find((p) => p.id === id) ?? next.item }
+      next = { ...next, item: latest.current?.items?.find((p) => p.id === id) ?? next.item }
     }
     setNotice(undefined)
     setScreen(next)

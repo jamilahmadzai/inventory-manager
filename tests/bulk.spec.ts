@@ -194,3 +194,35 @@ test('history uses two stock labels with correction details and neutral prices i
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: '.cache/' + info.project.name + '-history-fr.png', fullPage: true })
 })
+
+test('a delayed correction reply cannot hide a newer sale in product details', async ({
+  page,
+  baseURL,
+}) => {
+  const url = baseURL!
+  const id = await seed(page, url)
+  await open(page)
+  await click(page, 'Bulk remove')
+  await page.getByLabel('Units to remove').fill('100')
+  await page.getByLabel('Reason for correction').fill('Damaged')
+  await page.route('**/api/commit', async (route) => {
+    const reply = await route.fetch()
+    expect(reply.status()).toBe(200)
+    const sale = await post(page.request, url, 'stock', {
+      key: randomUUID(),
+      mode: 'sell',
+      quantity: 1,
+      target: { id, cents: 650, expectedCount: 100 },
+    })
+    expect(sale.status()).toBe(200)
+    // Wait until the app has synced both writes before delivering the older reply.
+    const synced = page.waitForRequest((req) => req.headers()['x-inventory-revision'] === '3')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await synced
+    await route.fulfill({ response: reply })
+  })
+  await click(page, 'Remove 100 units')
+  await expect(page.getByRole('status')).toHaveText('Product updated', { timeout: 10000 })
+  await expect(page.locator('.movement b')).toHaveText(['99', '100', '200'])
+  await expect(page.getByText('€6.50 · 99 in stock')).toBeVisible()
+})
