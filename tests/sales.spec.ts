@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
-import { test, expect, post, user, uploadPhoto } from './local.ts'
+import { test, expect, post, user, uploadPhoto, switchHomeToEnglish } from './local.ts'
 import type { Product } from '../src/inventory.ts'
 const click = (p: Page, name: string | RegExp) =>
   p.getByRole('button', { name, exact: typeof name === 'string' }).click()
@@ -16,7 +16,7 @@ async function member(page: Page, browser: Browser, url: string, role: 'staff' |
   })
   expect((await post(other.request, url, 'login', person)).status()).toBe(200)
   await other.goto('/')
-  await click(other, 'Switch to English')
+  await switchHomeToEnglish(other)
   return other
 }
 async function seed(page: Page, url: string, quantity = 10, name = 'Tea') {
@@ -182,7 +182,7 @@ test('offline stock stays visible, edits pause, reconnect and focus refresh the 
 }) => {
   const id = await seed(page, baseURL!)
   await page.goto('/')
-  await click(page, 'Switch to English')
+  await switchHomeToEnglish(page)
   await expect(page.locator('.product b')).toHaveText('10')
   await context.setOffline(true)
   await expect(page.getByRole('alert')).toContainText('Offline')
@@ -236,7 +236,7 @@ test('a pending reversal can be reopened and safely resolved after a lost reply'
   }
   await post(page.request, baseURL!, 'adjust', change)
   await page.goto('/')
-  await click(page, 'Switch to English')
+  await switchHomeToEnglish(page)
   await page.locator('.product').click()
   await click(page, 'Reverse correction')
   await page.getByLabel('Reason for reversal').fill('Found the items')
@@ -281,7 +281,7 @@ test('two reviewers see a stale balance, reconfirm, and only one can reverse the
   }
   await stock('sell', 10, sale)
   await page.goto('/')
-  await click(page, 'Switch to English')
+  await switchHomeToEnglish(page)
   const manager = await member(page, browser, url, 'manager')
   try {
     const reviewers = [page, manager]

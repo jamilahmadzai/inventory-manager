@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, post, user } from './local.ts'
+import { test, expect, post, user, switchHomeToEnglish } from './local.ts'
 import type { Page, APIRequestContext } from '@playwright/test'
 import type { Product } from '../src/inventory.ts'
 const click = (p: Page, name: string | RegExp) =>
@@ -19,7 +19,7 @@ async function seed(p: Page, url: string, quantity = 10) {
 }
 async function sale(p: Page) {
   await p.goto('/')
-  await click(p, 'Switch to English')
+  await switchHomeToEnglish(p)
   await click(p, /Coffee 500 g/)
   await click(p, 'Sell')
   await expect(p.getByLabel('Quantity')).toHaveValue('1')

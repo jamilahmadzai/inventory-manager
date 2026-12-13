@@ -42,6 +42,16 @@ export const test = trial.extend({
   },
 })
 
+export async function switchHomeToEnglish(page: Page) {
+  await page.getByRole('button', { name: 'Menu du compte' }).click()
+  await page.getByRole('button', { name: 'Langue · Passer en anglais' }).click()
+}
+
+export async function openAccount(page: Page) {
+  await page.getByRole('button', { name: 'Account menu' }).click()
+  await page.getByRole('button', { name: 'Profile & settings' }).click()
+}
+
 export async function uploadPhoto(page: Page, file = 'olive') {
   const image = readFileSync('tests/samples/' + file + '.svg').toString('base64')
   const png = await page.evaluate(async (data) => {

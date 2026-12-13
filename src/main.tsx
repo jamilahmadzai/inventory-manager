@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, ChevronLeft, UserRound, Search, Check } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ChevronLeft, Search, Check } from 'lucide-react'
 import {
   InventoryError,
   type Mode,
@@ -16,6 +16,7 @@ import {
 } from './inventory.ts'
 import { api, sync, type Snapshot } from './store.ts'
 import { useInstall } from './Install.tsx'
+import { AccountMenu } from './AccountMenu.tsx'
 import { Team, roleLabel } from './Team.tsx'
 import { Amend, type BulkMode } from './Amend.tsx'
 import { Identify } from './Identify.tsx'
@@ -46,6 +47,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   )
   const t: Text = (fr, en) => (lang === 'fr' ? fr : en)
   const ui = { lang, t }
+  const switchLanguage = () => setLang(lang === 'fr' ? 'en' : 'fr')
   const [items, setItems] = useState<Product[]>([])
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -240,7 +242,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       <main>
         <header>
           <h1>{t('Vérifier la demande', 'Check request')}</h1>
-          <button className="lang" onClick={() => setLang(lang === 'en' ? 'fr' : 'en')}>
+          <button className="lang" onClick={switchLanguage}>
             {t('EN', 'FR')}
           </button>
         </header>
@@ -298,13 +300,23 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         <h1 className={screen.page === 'home' ? 'large' : ''} tabIndex={-1} ref={heading}>
           {title}
         </h1>
-        <button
-          className="lang"
-          aria-label={t('Switch to English', 'Passer en français')}
-          onClick={() => setLang(lang === 'fr' ? 'en' : 'fr')}
-        >
-          {t('EN', 'FR')}
-        </button>
+        {screen.page === 'home' && <small className="shop">{shop}</small>}
+        {screen.page === 'home' ? (
+          <AccountMenu
+            user={user}
+            t={t}
+            profile={() => go({ page: 'team' })}
+            switchLanguage={switchLanguage}
+          />
+        ) : (
+          <button
+            className="lang"
+            aria-label={t('Switch to English', 'Passer en français')}
+            onClick={switchLanguage}
+          >
+            {t('EN', 'FR')}
+          </button>
+        )}
       </header>
       {recovered && (
         <strong className="recovered-label">{t('Copie restaurée', 'Recovered copy')}</strong>
@@ -319,13 +331,6 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       )}
       {screen.page === 'home' && (
         <>
-          <div className="shop">
-            <small>{shop}</small>
-            <button className="guide" onClick={() => go({ page: 'team' })}>
-              <UserRound size={17} />
-              {user.name} · {roleLabel(user.role, t)}
-            </button>
-          </div>
           {!ready ? (
             <p role="status">{t('Chargement…', 'Loading…')}</p>
           ) : (

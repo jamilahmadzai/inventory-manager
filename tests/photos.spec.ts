@@ -1,4 +1,4 @@
-import { test, expect, uploadPhoto, testImages } from './local.ts'
+import { test, expect, uploadPhoto, testImages, switchHomeToEnglish } from './local.ts'
 import type { Page } from '@playwright/test'
 test.beforeEach(async ({ page }) => testImages(page))
 
@@ -269,7 +269,7 @@ test('Take photo opens a live preview, releases it on cancel and saves a still w
 }) => {
   await page.goto('/')
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
-  await click('Switch to English')
+  await switchHomeToEnglish(page)
   await expect(page.getByText(/trial|sample product/i)).toHaveCount(0)
   await click('Add')
   let choosers = 0

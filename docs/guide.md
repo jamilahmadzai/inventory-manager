@@ -1,11 +1,11 @@
 # Pamir Inventory
 
-Open the private HTTPS address from your Admin. Use **EN** or **FR** to change languages. Sign in with your individual account.
+Open the private HTTPS address from your Admin. Choose **EN** or **FR** and sign in with your individual account. On the inventory screen, tap the person icon at the top right to switch languages, open **Profile & settings / Profil et réglages** or sign out.
 
 ## Set up the team
 
 1. On the hosted app, the owner signs in as **admin** with the password set in Supabase. Only the [local development server](#run-locally) offers first-visit Admin creation. Keep your password safe.
-2. Tap your username under **Inventory / Inventaire**, then **Add team member / Ajouter un membre**. Enter a username, choose **Staff / Employé** or **Manager / Responsable**, and set a temporary password. Each new form defaults to Staff. Create a separate account for each person. Everyone can change their own password here. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
+2. Open **Profile & settings / Profil et réglages**, then select **Add team member / Ajouter un membre**. Enter a username, choose **Staff / Employé** or **Manager / Responsable**, and set a temporary password. Each new form defaults to Staff. Create a separate account for each person. Everyone can change their own password here. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
 3. To try two roles at once, use different browsers or separate browser profiles or separate phones. Tabs in the same profile share a login. Active sessions refresh the shared inventory roughly every four seconds.
 
 | Role | Permissions |
@@ -18,7 +18,7 @@ New installations start empty. Stock, photos and history persist across restarts
 
 ## Install on a phone
 
-Open the link, sign in with your own account, then tap your name → **Install on phone / Installer sur le téléphone**. Use **Install on this device** if your browser offers it. Otherwise follow the steps for your phone.
+Open the link, sign in with your own account, then open **Profile & settings / Profil et réglages** → **Install on phone / Installer sur le téléphone**. Use **Install on this device** if your browser offers it. Otherwise follow the steps for your phone.
 
 | Device | English | Français |
 |---|---|---|
@@ -103,7 +103,7 @@ An open app keeps the last confirmed stock visible and disables new saves when i
 
 **Admin only.** This is a manual daily task. Wait for staff to finish saving changes and resolve any pending requests.
 
-1. Tap your username, then **Encrypted backup / Sauvegarde chiffrée**. A reminder appears here when there is no verified copy from the last 24 hours.
+1. Open **Profile & settings / Profil et réglages**, then select **Encrypted backup / Sauvegarde chiffrée**. A reminder appears here when there is no verified copy from the last 24 hours.
 2. Enter a unique backup passphrase twice, at least 16 characters. Keep it in a safe place separate from the backup. A lost passphrase cannot be reset. It stays in the browser during encryption. Keep the Admin sign-in password separate.
 3. Optionally select your previous file to reuse matching photos. This needs the same passphrase. Leave it empty for a fresh download or to change the passphrase.
 4. Choose **Create backup / Créer la sauvegarde**, then **Download backup / Télécharger le fichier**. Keep the dated `.imbackup` file in a private location under the owner's control separate from the app and phone. During a real pilot, use the device's file picker to save to the agreed location. No automatic transfer or scheduled job runs.

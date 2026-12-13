@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { test, post, user, expect } from './local.ts'
+import { test, post, user, expect, switchHomeToEnglish, openAccount } from './local.ts'
 import { seal, unseal } from '../src/archive.ts'
 import { restoreCopy } from '../server/restore.ts'
 import { pool } from '../server/database.ts'
@@ -12,9 +12,7 @@ const click = (p: Page, name: string | RegExp) =>
 const status = async (p: Page) => (await p.request.get('/api/backup')).json()
 async function panel(page: Page) {
   await page.goto('/')
-  if (await page.getByRole('button', { name: 'Switch to English' }).count())
-    await click(page, 'Switch to English')
-  await click(page, /· Admin/)
+  await openAccount(page)
   await page.getByText('Encrypted backup', { exact: true }).click()
 }
 async function download(page: Page, phrase: string) {
@@ -113,7 +111,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
     target: { id, cents: 690, expectedCount: 115 },
   })
   await page.goto('/')
-  await click(page, 'Switch to English')
+  await switchHomeToEnglish(page)
   await panel(page)
   await expect(page.getByText('Daily backup due')).toBeVisible()
   await expect(page.locator('.backup')).toBeVisible()
@@ -279,8 +277,8 @@ test('anonymous, manager and staff cannot read, create or verify backups', async
         await post(page.request, url, 'team', { action: 'add', ...person, role })
         await post(p.request, url, 'login', person)
         await p.goto('/')
-        await click(p, 'Switch to English')
-        await click(p, /· (Manager|Staff)/)
+        await switchHomeToEnglish(p)
+        await openAccount(p)
         await expect(p.locator('.backup')).toHaveCount(0)
       }
       const code = role === 'anonymous' ? 401 : 403

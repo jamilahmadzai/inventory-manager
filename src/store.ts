@@ -37,6 +37,11 @@ export async function api<T = unknown>(path: string, body?: unknown, revision?: 
   return data
 }
 
+export async function signOut() {
+  await api('logout', {})
+  window.dispatchEvent(new Event('signed-out'))
+}
+
 // Merge against the exact snapshot used for this request, even if a concurrent
 // read finishes first. The caller ignores responses older than its current view.
 export async function sync(

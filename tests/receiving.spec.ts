@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, post, uploadPhoto } from './local.ts'
+import { test, expect, post, uploadPhoto, switchHomeToEnglish } from './local.ts'
 import type { Page } from '@playwright/test'
 import type { Product } from '../src/inventory.ts'
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
@@ -12,7 +12,7 @@ const read = async (p: Page): Promise<Product[]> =>
   (await (await p.request.get('/api/inventory')).json()).items
 async function open(p: Page) {
   await p.goto('/')
-  await click(p, 'Switch to English')
+  await switchHomeToEnglish(p)
   await click(p, 'Add')
 }
 const unit = '0200000000011'

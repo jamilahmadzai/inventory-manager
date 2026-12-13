@@ -1,11 +1,10 @@
-import { trial as test, expect, post, user, uploadPhoto } from './local.ts'
+import { trial as test, expect, post, user, uploadPhoto, switchHomeToEnglish, openAccount } from './local.ts'
 import type { Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 
 const click = (p: Page, name: string | RegExp) =>
   p.getByRole('button', { name, exact: typeof name === 'string' }).click()
-const openAccount = (p: Page) => click(p, /· (Admin|Staff|Manager)/)
 const english = async (p: Page) => {
   await p.goto('/')
   await click(p, 'Switch to English')
@@ -234,9 +233,10 @@ test('password change and sign-out clear access and reload preserves the saved s
 test('team roles stay visible and keyboard accessible in both languages', async ({ page, baseURL }, info) => {
   await post(page.request, baseURL!, 'setup', user('admin'))
   await post(page.request, baseURL!, 'settings', { name: 'Inventory Manager' })
-  await english(page)
+  await page.goto('/')
+  await switchHomeToEnglish(page)
   await expect(page).toHaveTitle('Inventory · Pamir Inventory')
-  await expect(page.locator('.shop small')).toHaveText('Pamir Inventory')
+  await expect(page.locator('.shop')).toHaveText('Pamir Inventory')
   await openAccount(page)
   await page.getByText('Add team member', { exact: true }).click()
   const staff = page.getByRole('radio', { name: 'Staff' })
@@ -260,4 +260,43 @@ test('team roles stay visible and keyboard accessible in both languages', async 
       expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     }
   }
+})
+
+test('one inventory menu supports touch, keyboard, language and sign out', async ({ page, baseURL }, info) => {
+  await post(page.request, baseURL!, 'setup', user('admin'))
+  await page.goto('/')
+  const trigger = page.getByRole('button', { name: /Menu du compte|Account menu/ })
+  await expect(trigger).toHaveAccessibleName('Menu du compte')
+  await expect(page.locator('header').getByRole('button')).toHaveCount(1)
+  await trigger.tap()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('button', { name: 'Profil et réglages' })).toBeVisible()
+  await page.screenshot({ path: '.cache/' + info.project.name + '-account-fr.png', animations: 'disabled' })
+  await page.getByRole('heading', { name: 'Inventaire' }).tap()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await switchHomeToEnglish(page)
+  await expect(trigger).toHaveAccessibleName('Account menu')
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Profile & settings' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('button', { name: 'Language · Switch to French' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await page.reload()
+  await expect(trigger).toHaveAccessibleName('Account menu')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await trigger.click()
+  await expect(page.locator('#account-options')).toHaveCSS('transition-duration', '0s')
+  await page.screenshot({ path: '.cache/' + info.project.name + '-account-en.png' })
+  await page.setViewportSize({ width: 320, height: 600 })
+  await page.evaluate(() => (document.documentElement.style.fontSize = '20px'))
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await click(page, 'Language · Switch to French')
+  await trigger.click()
+  await page.screenshot({ path: '.cache/' + info.project.name + '-account-large.png' })
+  await click(page, 'Déconnexion')
+  await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible()
+  expect((await page.request.get('/api/inventory')).status()).toBe(401)
 })

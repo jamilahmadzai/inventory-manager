@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { test, expect, post, user } from './local.ts'
+import { test, expect, post, user, switchHomeToEnglish, openAccount } from './local.ts'
 
 const click = (p: Page, name: string | RegExp) =>
   p.getByRole('button', { name, exact: typeof name === 'string' }).click()
@@ -88,7 +88,7 @@ test('installation metadata stays private through sign in, launch, revocation an
     }
     await phone.goto(data.start_url)
     await expect(phone.getByText('Your first delivery')).toBeVisible()
-    await click(phone, /· Staff/)
+    await openAccount(phone)
     await phone.getByText('Install on phone').click()
     await expect(phone.locator('.install')).toContainText('Add to Home Screen')
     await expect(phone.locator('.install')).toContainText('Install and create shortcut')
@@ -119,8 +119,8 @@ test('installation metadata stays private through sign in, launch, revocation an
     await phone.goto(data.start_url)
     await blocked()
     await page.goto('/')
-    await click(page, 'Switch to English')
-    await click(page, /· Admin/)
+    await switchHomeToEnglish(page)
+    await openAccount(page)
     await click(page, 'Sign out')
     await expect(page.locator('link[rel=manifest]')).toHaveCount(0)
     expect((await page.request.get(manifest)).status()).toBe(401)
@@ -135,7 +135,7 @@ test('camera denial keeps stock unchanged and a temporary outage blocks new writ
 }) => {
   await post(page.request, baseURL!, 'stock', receipt('Coffee'))
   await page.goto('/')
-  await click(page, 'Switch to English')
+  await switchHomeToEnglish(page)
   await click(page, 'Sell')
   await page.evaluate(() =>
     Object.defineProperty(navigator, 'mediaDevices', {

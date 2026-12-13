@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Install, type useInstall } from './Install.tsx'
 import { Backup } from './Backup.tsx'
 import { Check, KeyRound, LogOut, Settings, UserRound, UserRoundPlus } from 'lucide-react'
-import { api, type Snapshot } from './store.ts'
+import { api, signOut, type Snapshot } from './store.ts'
 import type { Member, Role } from './inventory.ts'
 import type { Text } from './shared.tsx'
 
@@ -73,15 +73,7 @@ export function Team({
           <strong>{user.name}</strong>
           <small>{roleLabel(user.role, t)}</small>
         </div>
-        <button
-          className="link"
-          onClick={() =>
-            run(async () => {
-              await api('logout', {})
-              window.dispatchEvent(new Event('signed-out'))
-            })
-          }
-        >
+        <button className="link" disabled={busy} onClick={() => run(signOut)}>
           <LogOut size={18} />
           {t('Déconnexion', 'Sign out')}
         </button>

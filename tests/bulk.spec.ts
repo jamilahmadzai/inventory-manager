@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { test, expect, post, user } from './local.ts'
+import { test, expect, post, user, switchHomeToEnglish } from './local.ts'
 
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 async function seed(page: Page, url: string) {
@@ -16,7 +16,7 @@ async function seed(page: Page, url: string) {
 }
 async function open(page: Page) {
   await page.goto('/')
-  await click(page, 'Switch to English')
+  await switchHomeToEnglish(page)
   await page.locator('.product').click()
 }
 test('bulk removal and addition each create one correction, with guardrails and bilingual preview', async ({
