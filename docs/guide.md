@@ -2,10 +2,12 @@
 
 Open the private HTTPS address from your Admin. Choose **EN** or **FR** and sign in with your individual account. On the inventory screen, tap the person icon at the top right to switch languages, open **Profile & settings / Profil et réglages** or sign out.
 
+Use the eye button to show or hide the contents of a password or backup passphrase field. Admins can reset a team member’s password without seeing their existing password.
+
 ## Set up the team
 
 1. On the hosted app, the owner signs in as **admin** with the password set in Supabase. Only the [local development server](#run-locally) offers first-visit Admin creation. Keep your password safe.
-2. Open **Profile & settings / Profil et réglages**, choose **Team / Équipe** and select **Add team member / Ajouter un membre**. Enter a username, choose **Staff / Employé** or **Manager / Responsable**, and set a temporary password. Each new form defaults to Staff. Create a separate account for each person. Admin can switch to **Settings / Réglages** for the shop name, password, encrypted backup and installation. Staff and Managers can access their password and installation directly from their profile. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
+2. Open **Profile & settings / Profil et réglages**, choose **Team / Équipe** and select **Add team member / Ajouter un membre**. Enter a username, choose **Staff / Employé** or **Manager / Responsable**, and set a unique password for that person. They can keep signing in with it until they change it or an Admin resets it. No first-login change is required. Each new form defaults to Staff. Create a separate account for each person. Admin can switch to **Settings / Réglages** for the shop name, password, encrypted backup and installation. Staff and Managers can change their password and find installation instructions in their profile. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
 3. To try two roles at once, use different browsers or separate browser profiles or separate phones. Tabs in the same profile share a login. Active sessions refresh the shared inventory roughly every four seconds.
 
 | Role | Permissions |

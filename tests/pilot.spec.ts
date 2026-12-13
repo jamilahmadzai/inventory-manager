@@ -47,7 +47,7 @@ test('installation metadata stays private through sign in, launch, revocation an
     await click(phone, 'Switch to English')
     await blocked()
     await phone.getByLabel('Username').fill(account.name)
-    await phone.getByLabel('Password').fill(account.password)
+    await phone.getByLabel('Password', { exact: true }).fill(account.password)
     await click(phone, 'Sign in')
     const link = phone.locator('link[rel=manifest]')
     await expect(link).toHaveAttribute('crossorigin', 'use-credentials')

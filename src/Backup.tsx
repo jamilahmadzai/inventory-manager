@@ -1,3 +1,4 @@
+import { PasswordField } from './PasswordField.tsx'
 import { Feedback } from './Feedback.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Download, ShieldCheck } from 'lucide-react'
@@ -138,17 +139,7 @@ export function Backup({ t }: { t: Text }) {
               )}
             </small>
           )}
-          <label>
-            {t('Phrase secrète', 'Backup passphrase')}
-            <input
-              name="phrase"
-              type="password"
-              autoComplete="new-password"
-              minLength={16}
-              maxLength={256}
-              required
-            />
-          </label>
+          <PasswordField t={t} label={t('Phrase secrète', 'Backup passphrase')} name="phrase" />
           {!verify && (
             <>
               <small>
@@ -157,17 +148,7 @@ export function Backup({ t }: { t: Text }) {
                   'Use a unique passphrase of at least 16 characters. Keep it separately. It cannot be recovered.',
                 )}
               </small>
-              <label>
-                {t('Répétez la phrase', 'Repeat passphrase')}
-                <input
-                  type="password"
-                  name="repeat"
-                  autoComplete="new-password"
-                  minLength={16}
-                  maxLength={256}
-                  required
-                />
-              </label>
+              <PasswordField t={t} label={t('Répétez la phrase', 'Repeat passphrase')} name="repeat" />
             </>
           )}
           {error && (

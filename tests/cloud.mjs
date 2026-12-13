@@ -117,6 +117,9 @@ try {
   assert.deepEqual((await ask('inventory', admin)).data.items, [])
   const staff = { name: 'staff', password: randomUUID() }
   const team = (await ask('team', admin, { ...staff, action: 'add', role: 'staff' })).data
+  const firstLogin = (await ask('login', '', staff)).cookie
+  assert.equal((await ask('inventory', firstLogin)).data.user.role, 'staff')
+  await ask('logout', firstLogin, {})
   const token = (await ask('login', '', staff)).cookie
   const before = (await ask('inventory', token)).data
   const latest = () => currentInventory(db, token, before.user.id, before.revision)

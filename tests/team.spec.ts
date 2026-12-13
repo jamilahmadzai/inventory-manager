@@ -20,7 +20,7 @@ const english = async (p: Page) => {
 const signIn = async (page: Page, account: ReturnType<typeof user>, first = false) => {
   await english(page)
   await page.getByLabel('Username').fill(account.name)
-  await page.getByLabel('Password').fill(account.password)
+  await page.getByLabel('Password', { exact: true }).fill(account.password)
   await click(page, first ? 'Create Admin account' : 'Sign in')
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
 }
@@ -52,7 +52,7 @@ test('Staff sale updates Admin, Manager and Staff, with restricted changes and a
       [manager, 'manager'],
     ] as const) {
       await admin.getByLabel('Username').fill(person.name)
-      await admin.getByLabel('Temporary password').last().fill(person.password)
+      await admin.getByLabel('Password', { exact: true }).fill(person.password)
       await expect(admin.getByRole('radio', { name: 'Staff' })).toBeChecked()
       await admin.getByRole('radio', { name: role }).check()
       await click(admin, 'Create account')
@@ -212,6 +212,76 @@ test('parallel request retries and conflicting sales commit at most once', async
   expect(data.items[0].history[0].actor).toBe('admin')
 })
 
+test('admin passwords work on first and later employee sign-ins, including after a reset', async ({
+  page,
+  baseURL,
+  browser,
+}, info) => {
+  const account = user('worker')
+  const replacement = user(account.name)
+  await post(page.request, baseURL!, 'setup', user('owner'))
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  await openAccount(page)
+  await page.getByText('Add team member', { exact: true }).click()
+  const form = page.locator('.add-member form')
+  const password = form.getByLabel('Password', { exact: true })
+  await form.getByLabel('Username').fill(account.name)
+  await password.fill(account.password)
+  await expect(password).toHaveAttribute('type', 'password')
+  // WebKit uses Option+Tab to include buttons in keyboard navigation.
+  await page.keyboard.press(info.project.name === 'webkit' ? 'Alt+Tab' : 'Tab')
+  await expect(form.getByRole('button', { name: 'Show password' })).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(password).toHaveAttribute('type', 'text')
+  await expect(password).toHaveValue(account.password)
+  await click(page, 'Create account')
+  await expect(password).toHaveValue('')
+  await expect(password).toHaveAttribute('type', 'password')
+
+  const employee = await browser.newPage({ baseURL, viewport: page.viewportSize(), hasTouch: true })
+  try {
+    await employee.goto('/')
+    const input = employee.getByLabel('Mot de passe', { exact: true })
+    await expect(input).toHaveAttribute('type', 'password')
+    await employee.screenshot({
+      path: '.cache/' + info.project.name + '-password.png',
+      animations: 'disabled',
+    })
+    const loginTwice = async (person: typeof account) => {
+      for (let i = 0; i < 2; i++) {
+        await employee.getByLabel('Identifiant').fill(person.name)
+        await input.fill(person.password)
+        await employee.getByRole('button', { name: 'Afficher le mot de passe' }).tap()
+        await expect(input).toHaveAttribute('type', 'text')
+        await click(employee, 'Masquer le mot de passe')
+        await expect(input).toHaveAttribute('type', 'password')
+        await expect(input).toHaveValue(person.password)
+        await click(employee, 'Se connecter')
+        await expect(employee.getByRole('heading', { name: 'Inventaire', exact: true })).toBeVisible()
+        await click(employee, 'Menu du compte')
+        await click(employee, 'Déconnexion')
+        await expect(input).toHaveValue('')
+      }
+    }
+    await loginTwice(account)
+    const member = page.locator('details').filter({ hasText: 'worker · Staff' })
+    await member.locator('summary').click()
+    const reset = member.getByLabel('New password', { exact: true })
+    await expect(reset).toHaveValue('')
+    await reset.fill(replacement.password)
+    await member.getByRole('button', { name: 'Show password' }).click()
+    await expect(reset).toHaveAttribute('type', 'text')
+    await click(page, 'Reset password')
+    await expect(reset).toHaveValue('')
+    await expect(reset).toHaveAttribute('type', 'password')
+    expect((await post(employee.request, baseURL!, 'login', account)).status()).toBe(401)
+    await loginTwice(replacement)
+  } finally {
+    await employee.close()
+  }
+})
+
 test('password change and sign-out clear access and reload preserves the saved stock', async ({
   page,
   baseURL,
@@ -226,7 +296,11 @@ test('password change and sign-out clear access and reload preserves the saved s
   await page.getByText('Change my password', { exact: true }).click()
   await page.getByLabel('Current password').fill(account.password)
   await page.getByLabel('New password').fill(replacement.password)
+  await page.getByRole('button', { name: 'Show password' }).first().click()
+  await expect(page.getByLabel('Current password')).toHaveAttribute('type', 'text')
+  await expect(page.getByLabel('New password')).toHaveAttribute('type', 'password')
   await click(page, 'Update password')
+  await expect(page.getByLabel('Current password')).toHaveAttribute('type', 'password')
   await expect(page.getByRole('status')).toHaveText('Saved')
   await click(page, 'Sign out')
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
@@ -259,7 +333,7 @@ test('team roles stay visible and keyboard accessible in both languages', async 
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('radio', { name: 'Manager' })).toBeChecked()
   await page.keyboard.press('Tab')
-  await expect(page.getByLabel('Temporary password')).toBeFocused()
+  await expect(page.getByLabel('Password', { exact: true })).toBeFocused()
   await page.screenshot({
     path: '.cache/' + info.project.name + '-pamir-team.png',
     fullPage: true,

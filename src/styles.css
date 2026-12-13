@@ -897,18 +897,41 @@ input[aria-invalid=true]:not([hidden], [type=radio]) {
 .team form {
   padding-top: 4px;
 }
-.team form label + small,
-.welcome label + small {
+.team form :is(label, .password-field) + small,
+.welcome .password-field + small {
   margin-top: 6px;
 }
-.team form > :is(label, .role-picker):not(:first-child),
-.backup fieldset > label:not(:first-child),
-.welcome label + label {
+.team form > :is(label, .role-picker, .password-field):not(:first-child),
+.backup fieldset > .password-field,
+.welcome .password-field {
   margin-top: 16px;
 }
-.team form button,
-.welcome form button {
+.team form > button,
+.backup fieldset > button,
+.welcome form > button {
   margin-top: 20px;
+}
+.password-field > div {
+  display: grid;
+  margin-top: 6px;
+}
+.password-field input:not([hidden]) {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding-inline-end: 56px;
+}
+.password-field input::-ms-reveal {
+  display: none;
+}
+.password-field button {
+  grid-area: 1 / 1;
+  place-self: center end;
+  width: 48px;
+  margin-inline-end: 3px;
+  color: var(--muted);
+}
+.password-field button:focus-visible {
+  outline-offset: -4px;
 }
 .team form .link {
   margin-top: 6px;
@@ -1066,7 +1089,7 @@ input[aria-invalid=true]:not([hidden], [type=radio]) {
   border-radius: 8px;
   margin-inline-end: 10px;
 }
-.backup button {
+.backup fieldset > button {
   width: 100%;
 }
 .install-title,

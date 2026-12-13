@@ -166,7 +166,7 @@ test('session expiry during a save clears private details and the same account r
   await expect(page.getByRole('alert')).toContainText('Session ended')
   await expect(page.getByText(/Coffee/)).toHaveCount(0)
   await page.getByLabel('Username').fill(member.name)
-  await page.getByLabel('Password').fill(member.password)
+  await page.getByLabel('Password', { exact: true }).fill(member.password)
   await button(page, 'Sign in').click()
   await expect(page.getByRole('heading', { name: 'Coffee' })).toBeVisible()
   await button(page, 'Retry save').evaluate((el) => {
@@ -243,7 +243,7 @@ test('an expired response from a previous session cannot sign the next account o
   await button(page, 'Account menu').click()
   await button(page, 'Sign out').click()
   await page.getByLabel('Username').fill(second.name)
-  await page.getByLabel('Password').fill(second.password)
+  await page.getByLabel('Password', { exact: true }).fill(second.password)
   await button(page, 'Sign in').click()
   await expect(page.locator('.product b')).toHaveText('10')
   const expired = page.waitForResponse((r) => r.status() === 401)

@@ -1,3 +1,4 @@
+import { PasswordField } from './PasswordField.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Install, type useInstall } from './Install.tsx'
 import { Backup } from './Backup.tsx'
@@ -100,7 +101,6 @@ export function Team({
       </Feedback>
     )
   }
-  const password = t('Mot de passe provisoire', 'Temporary password')
   const hint = t('10 caractères minimum', 'At least 10 characters')
   return (
     <section className="team">
@@ -205,17 +205,7 @@ export function Team({
                       update({ ...fields(e), action: 'reset', id: m.id }, e.currentTarget)
                     }
                   >
-                    <label>
-                      {password}
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        name="password"
-                        minLength={10}
-                        maxLength={128}
-                        required
-                      />
-                    </label>
+                    <PasswordField t={t} label={t('Nouveau mot de passe', 'New password')} />
                     <button className="link">
                       {t('Réinitialiser le mot de passe', 'Reset password')}
                     </button>
@@ -255,17 +245,7 @@ export function Team({
                     ))}
                   </div>
                 </fieldset>
-                <label>
-                  {password}
-                  <input
-                    name="password"
-                    type="password"
-                    minLength={10}
-                    maxLength={128}
-                    autoComplete="new-password"
-                    required
-                  />
-                </label>
+                <PasswordField t={t} label={t('Mot de passe', 'Password')} />
                 <small>{hint}</small>
                 <button className="primary">{t('Créer le compte', 'Create account')}</button>
                 {feedback('add')}
@@ -313,28 +293,13 @@ export function Team({
                 })
               }}
             >
-              <label>
-                {t('Mot de passe actuel', 'Current password')}
-                <input
-                  name="current"
-                  type="password"
-                  minLength={10}
-                  maxLength={128}
-                  autoComplete="current-password"
-                  required
-                />
-              </label>
-              <label>
-                {t('Nouveau mot de passe', 'New password')}
-                <input
-                  name="next"
-                  type="password"
-                  minLength={10}
-                  maxLength={128}
-                  autoComplete="new-password"
-                  required
-                />
-              </label>
+              <PasswordField
+                t={t}
+                label={t('Mot de passe actuel', 'Current password')}
+                name="current"
+                current
+              />
+              <PasswordField t={t} label={t('Nouveau mot de passe', 'New password')} name="next" />
               <small>{hint}</small>
               <button className="secondary">{t('Enregistrer', 'Update password')}</button>
               {feedback('password')}

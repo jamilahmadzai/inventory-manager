@@ -1,3 +1,4 @@
+import { PasswordField } from './PasswordField.tsx'
 import { Feedback, Skeleton } from './Feedback.tsx'
 import {
   Component,
@@ -150,17 +151,7 @@ function Access() {
                 required
               />
             </label>
-            <label>
-              {t('Mot de passe', 'Password')}
-              <input
-                name="password"
-                type="password"
-                minLength={10}
-                maxLength={128}
-                autoComplete={setup ? 'new-password' : 'current-password'}
-                required
-              />
-            </label>
+            <PasswordField t={t} label={t('Mot de passe', 'Password')} current={!setup} />
             {setup && (
               <small>
                 {t(
