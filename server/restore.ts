@@ -59,17 +59,22 @@ function validate(data: Manifest) {
   }
 }
 
-export async function restoreCopy(file: Uint8Array<ArrayBuffer>, phrase: string, newPassword: string) {
+export async function restoreCopy(
+  file: Uint8Array<ArrayBuffer>,
+  phrase: string,
+  newPassword: string,
+  connect = pool,
+) {
   if (process.env.NODE_ENV === 'production') throw Error('This command runs locally only')
   const { data, photos } = await unseal(file, phrase)
   validate(data)
   check(phrase !== newPassword)
   const adminHash = await passwordHash(password.parse(newPassword))
   const name = 'restored_' + randomUUID().replaceAll('-', '')
-  const main = pool()
+  const main = connect()
   try {
     await main.query('CREATE DATABASE ' + name)
-    const db = pool(name)
+    const db = connect(name)
     try {
       await migrate(db)
       await transaction(db, async (c) => {
@@ -93,13 +98,10 @@ export async function restoreCopy(file: Uint8Array<ArrayBuffer>, phrase: string,
                 image.at(-2) === 255 &&
                 image.at(-1) === 217,
             )
-          await c.query('INSERT INTO products(id,details,count,cents,photo) VALUES($1,$2,$3,$4,$5)', [
-            p.id,
-            p.details,
-            p.count,
-            p.cents,
-            image,
-          ])
+          await c.query(
+            'INSERT INTO products(id,details,count,cents,photo,changed_revision) VALUES($1,$2,$3,$4,$5,$6)',
+            [p.id, p.details, p.count, p.cents, image, data.shop.revision],
+          )
         }
         for (const m of data.movements) {
           await c.query(

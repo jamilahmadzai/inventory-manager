@@ -1076,6 +1076,17 @@ input[aria-invalid=true]:not([hidden], [type=radio]) {
   font-weight: 600;
   text-decoration: none;
 }
+.backup-reminder {
+  align-self: flex-start;
+  font-size: .875rem;
+  text-decoration: underline;
+}
+.backup-download {
+  margin-block: 12px;
+}
+.backup-download .primary {
+  margin: 8px 0;
+}
 .backup input[type=file] {
   font-size: 1rem;
 }

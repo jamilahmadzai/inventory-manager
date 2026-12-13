@@ -1,7 +1,7 @@
 import { PasswordField } from './PasswordField.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Install, type useInstall } from './Install.tsx'
-import { Backup } from './Backup.tsx'
+import { Backup, type BackupState } from './Backup.tsx'
 import { Check, KeyRound, LogOut, Settings, UserRound, UserRoundPlus } from 'lucide-react'
 import { api, signOut, sync, type Snapshot } from './store.ts'
 import type { Member, Role } from './inventory.ts'
@@ -23,12 +23,16 @@ function fields(e: FormEvent<HTMLFormElement>) {
 
 export function Team({
   installation,
+  backups,
+  startBackup,
   offline,
   user,
   t,
   shop,
   refresh,
 }: {
+  backups: BackupState
+  startBackup: boolean
   offline: boolean
   installation: ReturnType<typeof useInstall>
   user: Member
@@ -37,7 +41,7 @@ export function Team({
   refresh: (data: Snapshot) => void
 }) {
   const [members, setMembers] = useState<Account[]>()
-  const [panel, setPanel] = useState<'team' | 'settings'>('team')
+  const [panel, setPanel] = useState<'team' | 'settings'>(startBackup ? 'settings' : 'team')
   const [message, setMessage] = useState<{ at: string; code: string }>()
   const [busy, setBusy] = useState(false)
   const admin = user.role === 'admin'
@@ -256,7 +260,7 @@ export function Team({
         <div id="admin-settings" hidden={admin && panel !== 'settings'}>
           {admin && (
             <>
-              <Backup t={t} />
+              <Backup t={t} backups={backups} startOpen={startBackup} />
               <details>
                 <summary>
                   <Settings size={20} />

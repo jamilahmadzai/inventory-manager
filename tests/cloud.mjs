@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { Pool } from 'pg'
 import { api } from '../server/api.ts'
+import { restoreCopy } from '../server/restore.ts'
+import { seal, unseal } from '../src/archive.ts'
 import { transaction } from '../server/transaction.ts'
 import { currentInventory, onRequest } from '../functions/_middleware.ts'
 import { supabase } from '../server/supabase.ts'
@@ -39,7 +41,8 @@ assert.equal(
 mkdirSync('.cache', { recursive: true })
 const host = mkdtempSync(resolve('.cache/pg-'))
 const cluster = host + '/db'
-const db = new Pool({ database: 'postgres', host, port: 55474, user: 'tester' })
+const connect = (database = 'postgres') => new Pool({ database, host, port: 55474, user: 'tester' })
+const db = connect()
 const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'pipe' })
 run(
   'initdb',
@@ -199,6 +202,43 @@ try {
     (await ask(history + '?from=' + sale, token)).data.history[0].reversedBy,
     (await ask(history, token)).data.history[0].key,
   )
+  // Rehearse a hosted export and isolated local recovery in this disposable cluster.
+  const snapshot = (await ask('backup', admin, { action: 'create' })).data
+  const phrase = randomUUID()
+  const archive = await seal(
+    snapshot,
+    phrase,
+    async (id) => new Uint8Array((await ask('photo/' + id, admin)).image),
+  )
+  const bytes = new Uint8Array(await archive.blob.arrayBuffer())
+  const opened = await unseal(bytes, phrase)
+  assert.equal(opened.digest, archive.digest)
+  assert.equal((await ask('backup', admin)).data.due, true)
+  const verify = async () =>
+    (await ask('backup', admin, { action: 'verify', digest: opened.digest })).data
+  const verified = await verify()
+  assert.equal(verified.due, false)
+  assert.equal(verified.pending, null)
+  await db.query("UPDATE backup_exports SET created_at=now()-interval '25 hours' WHERE digest=$1", [
+    opened.digest,
+  ])
+  assert.equal((await verify()).due, true)
+  const recovered = await restoreCopy(bytes, phrase, randomUUID(), connect)
+  const copy = connect(recovered.name)
+  try {
+    assert.equal(recovered.movements, 3)
+    const product = (await copy.query('SELECT count,photo,details FROM products')).rows[0]
+    assert.equal(product.count, '10')
+    assert.deepEqual(product.photo, raw)
+    assert.equal(product.details.category, 'Personal care')
+    assert.equal((await copy.query('SELECT role FROM members WHERE active')).rows[0].role, 'admin')
+    assert.equal((await copy.query('SELECT FROM members WHERE active')).rowCount, 1)
+    assert.equal((await copy.query('SELECT FROM sessions')).rowCount, 0)
+    assert.equal((await copy.query('SELECT FROM movements WHERE reverses=$1', [sale])).rowCount, 1)
+  } finally {
+    await copy.end()
+  }
+  assert.equal((await ask('inventory', token)).data.items[0].count, 10)
   await ask('team', admin, {
     action: 'active',
     id: team.find((m) => m.role === 'staff').id,
@@ -208,7 +248,7 @@ try {
   assert.equal((await ask('photo/' + item.id, token)).status, 401)
   assert.equal((await ask(history, token)).status, 401)
   console.log(
-    'Passed hosted access, installer, membership, photo, backup, receipt, sale and revocation checks with simulated providers.',
+    'Passed hosted access, installer, membership, photo, backup, isolated restore, receipt, sale and revocation checks with simulated providers.',
   )
 } finally {
   globalThis.fetch = realFetch

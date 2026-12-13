@@ -211,7 +211,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
     opened.photos,
   )
   await expect(
-    restoreCopy(new Uint8Array(await tampered.arrayBuffer()), phrase, randomUUID()),
+    restoreCopy(new Uint8Array(await tampered.blob.arrayBuffer()), phrase, randomUUID()),
   ).rejects.toThrow()
   const newAdmin = user('tester')
   const result = await restoreCopy(bytes, phrase, newAdmin.password)
@@ -229,6 +229,10 @@ test('admin creates, verifies and restores an independent encrypted copy with st
       expect((await sendCopy('login', newAdmin)).status()).toBe(200)
       const recovered = await (await restored.request.get('/api/inventory')).json()
       expect(recovered).toEqual(snapshot)
+      const delta = await restored.request.get('/api/inventory', {
+        headers: { 'X-Inventory-Revision': '0', 'X-Inventory-View': 'compact' },
+      })
+      expect((await delta.json()).updates[0].count).toBe(115)
       expect(recovered.items[0].category).toBe('Épicerie')
       expect(
         (await (await restored.request.get(recovered.items[0].photo)).body()).equals(
@@ -311,4 +315,76 @@ test('anonymous, manager and staff cannot read, create or verify backups', async
     (await post(page.request, url, 'backup', { action: 'verify', digest: '0'.repeat(64) })).status(),
   ).toBe(400)
   expect((await status(page)).last).toBeNull()
+})
+
+test('admin reminder, verification of the latest file and retry after a failed status check', async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(40000)
+  const id = randomUUID()
+  const stock = async (quantity: number, target: object) =>
+    expect(
+      (
+        await post(page.request, baseURL!, 'stock', {
+          mode: 'receive',
+          key: 'create' in target ? id : randomUUID(),
+          quantity,
+          target,
+        })
+      ).status(),
+    ).toBe(200)
+  await stock(10, { create: { name: 'Tea', cents: 250 } })
+  await page.route('**/api/backup', (route) => route.abort(), { times: 1 })
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  await click(page, 'Check backup status')
+  await expect(page.getByText('Backup status unavailable.')).toBeVisible()
+  await click(page, 'Refresh status')
+  await expect(page.getByText('Daily backup due')).toBeVisible()
+  await click(page, 'Back')
+  await click(page, 'Daily backup due')
+  const phrase = randomUUID()
+  const first = await download(page, phrase)
+  const verify = async (file: typeof first) => {
+    await page.getByLabel('Saved backup').setInputFiles(file)
+    await page.getByLabel('Backup passphrase').fill(phrase)
+    await click(page, 'Verify file')
+  }
+  await verify(first)
+  await expect(page.getByRole('status')).toContainText('File verified')
+  const saved = await status(page)
+  expect(saved.due).toBe(false)
+  expect(saved.pending).toBeNull()
+  await click(page, 'Back')
+  await expect(page.locator('.backup-reminder')).toHaveCount(0)
+  await stock(2, { id, cents: 250, expectedCount: 10 })
+  await panel(page)
+  const second = await download(page, phrase)
+  await expect(page.locator('.backup-download')).toContainText('1 product · 2 movements')
+  await page
+    .locator('.backup')
+    .screenshot({ path: '.cache/' + info.project.name + '-backup-download.png' })
+  await verify(first)
+  await expect(page.getByRole('alert')).toContainText('Choose the file you just created')
+  const pending = await status(page)
+  expect(pending.last).toEqual(saved.last)
+  expect(pending.pending).toBeTruthy()
+  await expect(page.getByRole('link', { name: 'Download backup' })).toBeVisible()
+  const broken = Buffer.from(second.buffer)
+  broken[broken.length - 1] ^= 1
+  await verify({ ...second, buffer: broken })
+  await expect(page.getByRole('alert')).toContainText('Check the file')
+  expect((await status(page)).last).toEqual(saved.last)
+  await page.reload()
+  await click(page, 'Unverified export')
+  await click(page, 'Verify existing backup')
+  await verify(second)
+  await expect(page.getByRole('status')).toContainText('File verified')
+  const verified = await status(page)
+  expect(verified.last.created_at).toBe(pending.pending)
+  expect(verified.pending).toBeNull()
+  await click(page, 'Back')
+  await expect(page.locator('.backup-reminder')).toHaveCount(0)
+  await expect(page.locator('.product b')).toHaveText('12')
 })

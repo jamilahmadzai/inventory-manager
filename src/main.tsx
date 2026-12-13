@@ -23,6 +23,7 @@ import { Identify } from './Identify.tsx'
 import { Reference } from './Reference.tsx'
 import { History, loadHistory, Reverse, reverseLabel } from './History.tsx'
 import { Entry } from './Entry.tsx'
+import { useBackupStatus } from './Backup.tsx'
 import { Dashboard } from './Dashboard.tsx'
 import { Catalogue } from './Catalogue.tsx'
 import { Photo, type Selection, type Text } from './shared.tsx'
@@ -31,7 +32,7 @@ import './styles.css'
 
 type Screen =
   | { page: 'home' }
-  | { page: 'team' }
+  | { page: 'team'; backup?: boolean }
   | { page: 'amend'; item: Product; bulk?: BulkMode }
   | { page: 'reverse'; item: Product; event: Movement }
   | { page: 'details'; item: Product; updated?: boolean; reversed?: boolean }
@@ -51,6 +52,7 @@ function hasDraft() {
 export default function App({ initialUser, recovered }: { initialUser: Member; recovered?: boolean }) {
   const installation = useInstall()
   const [user, setUser] = useState(initialUser)
+  const backups = useBackupStatus(user.role === 'admin')
   const [shop, setShop] = useState('')
   const latest = useRef<Snapshot | undefined>(undefined)
   const [lang, setLang] = useState<Language>(readLanguage)
@@ -543,6 +545,22 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                 </>
               )}
               {!showingArchive && <Dashboard items={items} {...ui} />}
+              {user.role === 'admin' &&
+                !showingArchive &&
+                items.length > 0 &&
+                !issue &&
+                (backups.unavailable || backups.status?.pending || backups.status?.due) && (
+                  <button
+                    className="link backup-reminder"
+                    onClick={() => go({ page: 'team', backup: true })}
+                  >
+                    {backups.unavailable
+                      ? t('Vérifier les sauvegardes', 'Check backup status')
+                      : backups.status?.pending
+                        ? t('Export non vérifié', 'Unverified export')
+                        : t('Sauvegarde du jour à faire', 'Daily backup due')}
+                  </button>
+                )}
               {items.length ? (
                 <>
                   {!!archiveCount && (
@@ -769,6 +787,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         ))}
       {screen.page === 'team' && (
         <Team
+          backups={backups}
+          startBackup={!!screen.backup}
           offline={!!issue}
           installation={installation}
           user={user}

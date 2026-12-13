@@ -47,10 +47,17 @@ export async function backup(c: PoolClient, body: unknown) {
     ])
     if (!result.rowCount) throw new InventoryError('invalid')
   }
-  const last = (
-    await c.query(
-      'SELECT created_at,verified_at FROM backup_exports WHERE verified_at IS NOT NULL ORDER BY created_at DESC LIMIT 1',
-    )
-  ).rows[0]
-  return { last: last ?? null }
+  // The due date is based on the verified snapshot's age, never the phone clock
+  // or the last time someone rechecked an old file.
+  const { rows } = await c.query(`
+    SELECT v.created_at, v.verified_at,
+      v.created_at IS NULL OR v.created_at <= now() - interval '24 hours' AS due,
+      (SELECT max(created_at) FROM backup_exports
+       WHERE verified_at IS NULL AND (v.created_at IS NULL OR created_at > v.created_at)) AS pending
+    FROM shop LEFT JOIN (
+      SELECT created_at,verified_at FROM backup_exports
+      WHERE verified_at IS NOT NULL ORDER BY created_at DESC LIMIT 1
+    ) v ON true`)
+  const { created_at, verified_at, due, pending } = rows[0]
+  return { last: created_at ? { created_at, verified_at } : null, due, pending }
 }

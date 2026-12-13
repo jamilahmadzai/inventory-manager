@@ -8,7 +8,7 @@ export type Catalog = {
   members: (Member & { active: boolean })[]
   products: {
     id: string
-    details: Omit<Product, 'id' | 'history' | 'count' | 'cents' | 'photo'>
+    details: Omit<Product, 'id' | 'history' | 'salesDays' | 'count' | 'cents' | 'photo'>
     count: string
     cents: string
     digest: string | null
@@ -59,6 +59,7 @@ export async function seal(
   phrase: string,
   readPhoto: (id: string) => Promise<Bytes>,
   previous?: Map<string, Bytes>,
+  progress?: (done: number, total: number) => void,
 ) {
   const json = utf8.encode(JSON.stringify(data))
   const size = 4 + json.length + data.products.reduce((n, p) => n + p.size, 0)
@@ -66,6 +67,9 @@ export async function seal(
   const plain = new Uint8Array(size)
   new DataView(plain.buffer).setUint32(0, json.length)
   plain.set(json, 4)
+  const total = data.products.filter((p) => p.digest).length
+  let done = 0
+  progress?.(done, total)
   let offset = 4 + json.length
   for (const product of data.products) {
     if (!product.digest) continue
@@ -73,11 +77,16 @@ export async function seal(
     if (image.length !== product.size || (await digest(image)) !== product.digest) throw Error('photo')
     plain.set(image, offset)
     offset += image.length
+    progress?.(++done, total)
   }
   const header = crypto.getRandomValues(new Uint8Array(headerLength))
   header.set(magic)
   const encrypted = await crypto.subtle.encrypt(params(header), await keyFor(phrase, header), plain)
-  return new Blob([header, encrypted], { type: 'application/octet-stream' })
+  // This digest covers the exact export timestamp, catalog and each photo hash.
+  return {
+    blob: new Blob([header, encrypted], { type: 'application/octet-stream' }),
+    digest: await digest(json),
+  }
 }
 
 export async function unseal(file: Bytes, phrase: string) {
@@ -90,13 +99,23 @@ export async function unseal(file: Bytes, phrase: string) {
     file.subarray(headerLength),
   )
   const size = new DataView(raw).getUint32(0)
+  if (!size || size > raw.byteLength - 4) throw Error('invalid')
   const json = new Uint8Array(raw, 4, size)
   const data: Manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json))
+  if (
+    !Array.isArray(data?.products) ||
+    !Array.isArray(data.members) ||
+    !Array.isArray(data.movements) ||
+    !Number.isFinite(Date.parse(data.created)) ||
+    typeof data.shop?.name !== 'string'
+  )
+    throw Error('invalid')
   let offset = 4 + size
   const photos = new Map<string, Bytes>()
   for (const p of data.products) {
     if (!Number.isSafeInteger(p.size) || p.size < 0 || p.size > 900000) throw Error('photo')
     if (p.digest === null && p.size === 0) continue
+    if (p.size > raw.byteLength - offset) throw Error('photo')
     const image = new Uint8Array(raw, offset, p.size)
     if (!p.digest || !p.size || (await digest(image)) !== p.digest) throw Error('photo')
     photos.set(p.digest, image)

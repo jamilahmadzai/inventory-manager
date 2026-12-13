@@ -1,12 +1,59 @@
 import { PasswordField } from './PasswordField.tsx'
 import { Feedback } from './Feedback.tsx'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Download, ShieldCheck } from 'lucide-react'
 import { api } from './store.ts'
 import { maxBytes, seal, unseal, type Manifest } from './archive.ts'
 import type { Text } from './shared.tsx'
 
-type Status = { last: { created_at: string; verified_at: string } | null }
+type Status = {
+  last: { created_at: string; verified_at: string } | null
+  pending: string | null
+  due: boolean
+}
+
+export function useBackupStatus(admin: boolean) {
+  const [status, setStatus] = useState<Status>()
+  const [unavailable, setUnavailable] = useState(false)
+  const generation = useRef(0)
+  const update = useCallback((data: Status) => {
+    if (
+      typeof data.due !== 'boolean' ||
+      (data.pending !== null && !Number.isFinite(Date.parse(data.pending))) ||
+      (data.last !== null && !Number.isFinite(Date.parse(data.last?.created_at)))
+    )
+      throw Error('offline')
+    generation.current++
+    setStatus(data)
+    setUnavailable(false)
+  }, [])
+  const refresh = useCallback(async () => {
+    if (!admin || document.hidden) return
+    const id = ++generation.current
+    try {
+      const data = await api<Status>('backup')
+      if (id === generation.current) update(data)
+    } catch {
+      if (id === generation.current) setUnavailable(true)
+    }
+  }, [admin, update])
+  useEffect(() => {
+    if (!admin) return
+    void refresh()
+    const timer = window.setInterval(refresh, 15 * 60 * 1000)
+    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      generation.current++
+      clearInterval(timer)
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [admin, refresh])
+  return { status, unavailable, refresh, update }
+}
+export type BackupState = ReturnType<typeof useBackupStatus>
+
 async function readFile(file: File, phrase: string) {
   if (file.size > maxBytes) throw Error('limit')
   return unseal(new Uint8Array(await file.arrayBuffer()), phrase)
@@ -22,18 +69,42 @@ async function photo(id: string) {
   return new Uint8Array(await response.arrayBuffer())
 }
 
-export function Backup({ t }: { t: Text }) {
-  const [status, setStatus] = useState<Status>()
+export function Backup({
+  t,
+  backups,
+  startOpen,
+}: {
+  t: Text
+  backups: BackupState
+  startOpen: boolean
+}) {
+  const { status, unavailable, refresh, update } = backups
+  const mounted = useRef(true)
+  const panel = useRef<HTMLDetailsElement>(null)
+  const [progress, setProgress] = useState<{ done: number; total: number }>()
   const [busy, setBusy] = useState(false)
   const [verify, setVerify] = useState(false)
-  const [file, setFile] = useState<{ url: string; name: string }>()
+  const [file, setFile] = useState<{
+    url: string
+    name: string
+    digest: string
+    size: number
+    products: number
+    photos: number
+    movements: number
+  }>()
   const [error, setError] = useState('')
-  const [checked, setChecked] = useState(false)
+  const [checked, setChecked] = useState<string>()
   useEffect(() => {
-    api<Status>('backup')
-      .then(setStatus)
-      .catch(() => setError('offline'))
-  }, [])
+    mounted.current = true
+    if (startOpen && panel.current) {
+      panel.current.open = true
+      panel.current.querySelector('summary')?.focus()
+    }
+    return () => {
+      mounted.current = false
+    }
+  }, [startOpen])
   useEffect(
     () => () => {
       if (file) URL.revokeObjectURL(file.url)
@@ -44,7 +115,7 @@ export function Backup({ t }: { t: Text }) {
     setVerify(!verify)
     setFile(undefined)
     setError('')
-    setChecked(false)
+    setChecked(undefined)
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -54,21 +125,39 @@ export function Backup({ t }: { t: Text }) {
     const phrase = String(fields.get('phrase'))
     const chosen = fields.get('archive') as File
     setError('')
-    setChecked(false)
+    setChecked(undefined)
     setBusy(true)
     try {
       if (!verify && (phrase.trim().length < 16 || phrase !== fields.get('repeat'))) throw Error('match')
       const previous = chosen?.name ? await readFile(chosen, phrase) : undefined
       if (verify) {
         if (!previous) throw Error('invalid')
-        setStatus(await api<Status>('backup', { action: 'verify', digest: previous.digest }))
-        setChecked(true)
+        if (file && previous.digest !== file.digest) throw Error('different')
+        if (!mounted.current) return
+        const result = await api<Status>('backup', { action: 'verify', digest: previous.digest })
+        if (!mounted.current) return
+        if (!result.last || Date.parse(result.last.created_at) < Date.parse(previous.data.created))
+          throw Error('offline')
+        update(result)
+        setChecked(previous.data.created)
         setFile(undefined)
       } else {
+        if (!mounted.current) return
         const data = await api<Manifest>('backup', { action: 'create' })
-        const archive = await seal(data, phrase, photo, previous?.photos)
+        if (!mounted.current) return
+        void refresh()
+        const archive = await seal(data, phrase, photo, previous?.photos, (done, total) => {
+          if (!mounted.current) throw Error('cancelled')
+          setProgress({ done, total })
+        })
+        if (!mounted.current) return
         setFile({
-          url: URL.createObjectURL(archive),
+          url: URL.createObjectURL(archive.blob),
+          digest: archive.digest,
+          size: archive.blob.size,
+          products: data.products.length,
+          photos: data.products.filter((p) => p.digest).length,
+          movements: data.movements.length,
           name: 'pamir-inventory-' + data.created.replace(/[:.]/g, '-') + '.imbackup',
         })
         setVerify(true)
@@ -78,14 +167,19 @@ export function Backup({ t }: { t: Text }) {
       setError((e as Error).message || 'invalid')
     } finally {
       setBusy(false)
+      setProgress(undefined)
     }
   }
   const last = status?.last
-  const due = status && (!last || Date.now() - Date.parse(last.created_at) >= 86400000)
+  const due = status?.due
   const date = (at: string) =>
-    new Date(at).toLocaleString(t('fr-FR', 'en-GB'), { dateStyle: 'medium', timeStyle: 'short' })
+    new Date(at).toLocaleString(t('fr-FR', 'en-GB'), {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Europe/Paris',
+    })
   return (
-    <details className="backup">
+    <details className="backup" ref={panel} data-dirty={file || busy ? true : undefined}>
       <summary>
         <ShieldCheck size={20} />
         <span>
@@ -93,9 +187,17 @@ export function Backup({ t }: { t: Text }) {
           {due && <small>{t('Sauvegarde du jour à faire', 'Daily backup due')}</small>}
         </span>
       </summary>
+      {unavailable && (
+        <div>
+          <p>{t('État des sauvegardes indisponible.', 'Backup status unavailable.')}</p>
+          <button type="button" className="link" onClick={refresh}>
+            {t('Actualiser', 'Refresh status')}
+          </button>
+        </div>
+      )}
       {last && (
         <small>
-          {t('Dernière sauvegarde vérifiée', 'Latest verified backup')} · {date(last.created_at)}
+          {t('Dernière sauvegarde vérifiée', 'Latest verified backup')} · {date(last.created_at)} · Paris
         </small>
       )}
       <p>
@@ -104,18 +206,52 @@ export function Backup({ t }: { t: Text }) {
           'Save stock, history and photos to separate private storage daily. Restoring loses changes made after the backup.',
         )}
       </p>
+      {!file && !busy && status?.pending && (
+        <small>
+          {t('Export non vérifié', 'Unverified export')} · {date(status.pending)} · Paris.{' '}
+          {t(
+            'Vérifiez le fichier enregistré ou créez une nouvelle sauvegarde.',
+            'Verify the saved file or create a new backup.',
+          )}
+        </small>
+      )}
       {file && (
-        <a className="primary" href={file.url} download={file.name}>
-          <Download size={20} />
-          {t('Télécharger le fichier', 'Download backup')}
-        </a>
+        <div className="backup-download">
+          <small>
+            {file.products} {file.products === 1 ? t('produit', 'product') : t('produits', 'products')} ·{' '}
+            {file.movements}{' '}
+            {file.movements === 1 ? t('opération', 'movement') : t('opérations', 'movements')} ·{' '}
+            {file.photos} {file.photos === 1 ? 'photo' : 'photos'} · {Math.ceil(file.size / 1024)}{' '}
+            {t('Kio', 'KiB')}
+          </small>
+          <a className="primary" href={file.url} download={file.name}>
+            <Download size={20} />
+            {t('Télécharger le fichier', 'Download backup')}
+          </a>
+          <small>{file.name}</small>
+        </div>
       )}
       {checked && (
         <Feedback success>
-          {t('Fichier vérifié. Aucun stock modifié.', 'File verified. Inventory unchanged.')}
+          {t('Fichier vérifié. Aucun stock modifié.', 'File verified. Inventory unchanged.')}{' '}
+          {date(checked)} · Paris
         </Feedback>
       )}
-      <form key={String(verify)} onSubmit={submit}>
+      {progress && (
+        <p role="status">
+          {progress.done === progress.total
+            ? t('Chiffrement…', 'Encrypting…')
+            : 'Photos · ' + progress.done + ' / ' + progress.total}
+        </p>
+      )}
+      <form
+        key={String(verify)}
+        onSubmit={submit}
+        onChange={() => {
+          setChecked(undefined)
+          setError('')
+        }}
+      >
         <fieldset disabled={busy}>
           {verify && (
             <p>
@@ -153,25 +289,30 @@ export function Backup({ t }: { t: Text }) {
           )}
           {error && (
             <Feedback>
-              {error === 'match'
+              {error === 'different'
                 ? t(
-                    'Vérifiez les deux phrases (16 caractères minimum).',
-                    'Match both passphrases using at least 16 characters.',
+                    'Choisissez le fichier que vous venez de créer.',
+                    'Choose the file you just created.',
                   )
-                : error === 'limit'
+                : error === 'match'
                   ? t(
-                      'Limite de 64 Mio dépassée. Conservez la sauvegarde précédente.',
-                      '64 MiB limit exceeded. Keep the previous backup.',
+                      'Vérifiez les deux phrases (16 caractères minimum).',
+                      'Match both passphrases using at least 16 characters.',
                     )
-                  : error === 'offline' || error === 'photo' || error === 'forbidden'
+                  : error === 'limit'
                     ? t(
-                        'Vérifiez votre accès et la connexion, puis réessayez.',
-                        'Check access and connection, then try again.',
+                        'Limite de 64 Mio dépassée. Conservez la sauvegarde précédente.',
+                        '64 MiB limit exceeded. Keep the previous backup.',
                       )
-                    : t(
-                        'Vérifiez le fichier, le magasin et la phrase secrète.',
-                        'Check the file, shop and passphrase.',
-                      )}
+                    : error === 'offline' || error === 'photo' || error === 'forbidden'
+                      ? t(
+                          'Vérifiez votre accès et la connexion, puis réessayez.',
+                          'Check access and connection, then try again.',
+                        )
+                      : t(
+                          'Vérifiez le fichier, le magasin et la phrase secrète.',
+                          'Check the file, shop and passphrase.',
+                        )}
             </Feedback>
           )}
           <button className="secondary">
