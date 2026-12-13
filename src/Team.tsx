@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Install, type useInstall } from './Install.tsx'
 import { Backup } from './Backup.tsx'
-import { LogOut, Users } from 'lucide-react'
+import { Check, KeyRound, LogOut, Settings, UserRound, UserRoundPlus } from 'lucide-react'
 import { api, type Snapshot } from './store.ts'
 import type { Member, Role } from './inventory.ts'
 import type { Text } from './shared.tsx'
@@ -65,7 +65,10 @@ export function Team({
   const hint = t('10 caractères minimum', 'At least 10 characters')
   return (
     <section className="team">
-      <div className="between">
+      <div className="profile">
+        <span className="avatar">
+          <UserRound size={22} />
+        </span>
         <div>
           <strong>{user.name}</strong>
           <small>{roleLabel(user.role, t)}</small>
@@ -96,35 +99,28 @@ export function Team({
                   : t('Vérifiez les champs.', 'Check the fields.')}
         </p>
       )}
-      <p>
+      <p className="permissions">
         {user.role === 'staff'
           ? t(
               'Réceptionnez les livraisons, ajoutez des produits et enregistrez les ventes. Chaque vente réduit le stock partagé.',
               'Receive deliveries, add products and record sales. Each sale reduces shared stock.',
             )
           : t(
-              'Ouvrez un produit pour ajouter ou retirer des unités en lot. « Prix et stock » permet de modifier le prix ou de saisir la quantité réelle.',
-              'Open a product to add or remove units in bulk. Choose Price and stock to change the price or enter the actual count.',
+              'Ouvrez un produit pour ajuster le stock, modifier le prix ou saisir la quantité réelle.',
+              'Open a product to adjust stock in bulk, change its price or enter the actual count.',
             )}
       </p>
       <fieldset disabled={busy}>
         {admin && (
           <>
-            <h2>
-              <Users size={20} /> {t('Équipe', 'Team')}
-            </h2>
-            <small>
-              {t(
-                'Vous seul gérez les comptes et les réglages.',
-                'Only you manage accounts and settings.',
-              )}
-            </small>
+            <h2>{t('Équipe', 'Team')}</h2>
             {members
               .filter((m) => m.id !== user.id)
               .map((m) => (
                 <details key={m.id}>
                   <summary>
-                    {m.name} · {m.active ? roleLabel(m.role, t) : t('Désactivé', 'Disabled')}
+                    <UserRound size={20} />
+                    <span>{m.name} · {m.active ? roleLabel(m.role, t) : t('Désactivé', 'Disabled')}</span>
                   </summary>
                   <button
                     className="secondary"
@@ -174,7 +170,10 @@ export function Team({
                 </details>
               ))}
             <details>
-              <summary>{t('Ajouter un membre', 'Add team member')}</summary>
+              <summary>
+                <UserRoundPlus size={20} />
+                {t('Ajouter un membre', 'Add team member')}
+              </summary>
               <form onSubmit={(e) => update({ ...fields(e), action: 'add' }, e.currentTarget)}>
                 <label>
                   {t('Identifiant', 'Username')}
@@ -187,13 +186,20 @@ export function Team({
                     autoComplete="off"
                   />
                 </label>
-                <label>
-                  {t('Rôle', 'Role')}
-                  <select name="role">
-                    <option value="staff">{roleLabel('staff', t)}</option>
-                    <option value="manager">{roleLabel('manager', t)}</option>
-                  </select>
-                </label>
+                <fieldset className="role-picker">
+                  <legend>{t('Rôle', 'Role')}</legend>
+                  <div>
+                    {(['staff', 'manager'] as const).map((role) => (
+                      <label key={role}>
+                        <input type="radio" name="role" value={role} defaultChecked={role === 'staff'} />
+                        <span>
+                          <Check size={18} strokeWidth={2.5} aria-hidden="true" />
+                          {roleLabel(role, t)}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
                 <label>
                   {password}
                   <input
@@ -209,9 +215,13 @@ export function Team({
                 <button className="primary">{t('Créer le compte', 'Create account')}</button>
               </form>
             </details>
+            <h2>{t('Compte et réglages', 'Account and settings')}</h2>
             <Backup t={t} />
             <details>
-              <summary>{t('Réglages', 'Settings')}</summary>
+              <summary>
+                <Settings size={20} />
+                {t('Réglages', 'Settings')}
+              </summary>
               <form
                 onSubmit={(e) => {
                   const data = fields(e)
@@ -228,7 +238,10 @@ export function Team({
           </>
         )}
         <details>
-          <summary>{t('Changer mon mot de passe', 'Change my password')}</summary>
+          <summary>
+            <KeyRound size={20} />
+            {t('Changer mon mot de passe', 'Change my password')}
+          </summary>
           <form
             onSubmit={(e) => {
               const data = fields(e)

@@ -67,7 +67,7 @@ export function Backup({ t }: { t: Text }) {
         const archive = await seal(data, phrase, photo, previous?.photos)
         setFile({
           url: URL.createObjectURL(archive),
-          name: 'inventory-' + data.created.replace(/[:.]/g, '-') + '.imbackup',
+          name: 'pamir-inventory-' + data.created.replace(/[:.]/g, '-') + '.imbackup',
         })
         setVerify(true)
       }
@@ -85,8 +85,11 @@ export function Backup({ t }: { t: Text }) {
   return (
     <details className="backup">
       <summary>
-        <span>{t('Sauvegarde chiffrée', 'Encrypted backup')}</span>
-        {due && <small>{t('Sauvegarde du jour à faire', 'Daily backup due')}</small>}
+        <ShieldCheck size={20} />
+        <span>
+          <span>{t('Sauvegarde chiffrée', 'Encrypted backup')}</span>
+          {due && <small>{t('Sauvegarde du jour à faire', 'Daily backup due')}</small>}
+        </span>
       </summary>
       {last && (
         <small>

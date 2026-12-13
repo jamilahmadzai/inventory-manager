@@ -57,7 +57,8 @@ test('installation metadata stays private through sign in, launch, revocation an
     expect(response.headers()['content-type']).toContain('application/manifest+json')
     const data = await response.json()
     expect(data).toMatchObject({
-      name: 'Inventory Manager',
+      name: 'Pamir Inventory',
+      short_name: 'Pamir Inventory',
       id: '/',
       start_url: '/',
       scope: '/',

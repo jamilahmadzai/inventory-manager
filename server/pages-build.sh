@@ -14,7 +14,7 @@ import zipfile
 worker = Path('.cache/pages-build/index.js').read_text()
 worker = re.sub(r'from"(crypto|dns|events|net|path|stream|string_decoder|tls|util|util/types)"',
                 r'from"node:\1"', worker)
-with zipfile.ZipFile('.cache/inventory-manager.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+with zipfile.ZipFile('.cache/pamir-inventory.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
     for asset in Path('dist').rglob('*'):
         if asset.is_file():
             archive.write(asset, asset.relative_to('dist'))

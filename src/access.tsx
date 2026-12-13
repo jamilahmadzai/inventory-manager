@@ -89,7 +89,7 @@ function Access() {
         <span className="symbol">
           <PackageOpen size={36} />
         </span>
-        <h1 className="large">Inventory Manager</h1>
+        <h1 className="large">Pamir Inventory</h1>
         {session && (
           <p>
             {setup

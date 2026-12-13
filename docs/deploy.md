@@ -16,7 +16,7 @@ Use a new, empty Supabase project in an EU region and a Cloudflare Pages project
    - `APP_ORIGIN` is the exact production HTTPS origin with no trailing slash.
    - `SUPABASE_URL` is the project's HTTPS API origin with no trailing slash.
    - `SUPABASE_SECRET_KEY` is an encrypted server secret. Keep credentials out of browser code, Git and chat.
-3. For each release, use Node 24, npm and Python 3. Run `npm ci` and `sh server/pages-build.sh` from the repository root. In Pages → Create deployment → Production, upload only `.cache/inventory-manager.zip`. Confirm it includes `_worker.js` before deploying. The Worker enforces access control. Redeploy after changing bindings.
+3. For each release, use Node 24, npm and Python 3. Run `npm ci` and `sh server/pages-build.sh` from the repository root. In Pages → Create deployment → Production, upload only `.cache/pamir-inventory.zip`. Confirm it includes `_worker.js` before deploying. The Worker enforces access control. Redeploy after changing bindings.
 4. Verify that only production serves sign-in. Check anonymous access to the manifest, stock, photos, backups and private scripts is denied. Public Admin setup must return 403. Confirm no secrets are present in client assets.
 5. Complete the [phone checklist](guide.md#pilot-checklist) with isolated data before live use. Test private photos, account revocation, simultaneous sales, outages and encrypted recovery. The restore tool recovers a separate local copy. Hosted recovery still requires rehearsal. Never run the installer again for a routine release.
 

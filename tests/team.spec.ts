@@ -46,7 +46,8 @@ test('Staff sale updates Admin, Manager and Staff, with restricted changes and a
     ] as const) {
       await admin.getByLabel('Username').fill(person.name)
       await admin.getByLabel('Temporary password').last().fill(person.password)
-      await admin.getByRole('combobox', { name: 'Role' }).selectOption(role)
+      await expect(admin.getByRole('radio', { name: 'Staff' })).toBeChecked()
+      await admin.getByRole('radio', { name: role }).check()
       await click(admin, 'Create account')
       await expect(admin.locator('summary').filter({ hasText: person.name })).toBeVisible()
     }
@@ -228,4 +229,35 @@ test('password change and sign-out clear access and reload preserves the saved s
   })
   expect(mismatch.status()).toBe(401)
   expect((await (await page.request.get('/api/inventory')).json()).items).toHaveLength(1)
+})
+
+test('team roles stay visible and keyboard accessible in both languages', async ({ page, baseURL }, info) => {
+  await post(page.request, baseURL!, 'setup', user('admin'))
+  await post(page.request, baseURL!, 'settings', { name: 'Inventory Manager' })
+  await english(page)
+  await expect(page).toHaveTitle('Inventory · Pamir Inventory')
+  await expect(page.locator('.shop small')).toHaveText('Pamir Inventory')
+  await openAccount(page)
+  await page.getByText('Add team member', { exact: true }).click()
+  const staff = page.getByRole('radio', { name: 'Staff' })
+  await staff.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Manager' })).toBeChecked()
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel('Temporary password')).toBeFocused()
+  await page.screenshot({ path: '.cache/' + info.project.name + '-pamir-team.png', fullPage: true })
+  await click(page, 'Passer en français')
+  await expect(page.getByRole('radio', { name: 'Responsable' })).toBeChecked()
+  const group = page.getByRole('group', { name: 'Rôle' })
+  await page.screenshot({ path: '.cache/' + info.project.name + '-pamir-fr.png', fullPage: true })
+  for (const width of [320, 390, 430, 960]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.evaluate(() => (document.documentElement.style.fontSize = '20px'))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    for (const label of await group.locator('label').all()) {
+      const bounds = await label.boundingBox()
+      expect(bounds!.height).toBeGreaterThanOrEqual(48)
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
 })

@@ -1,4 +1,4 @@
-# Inventory Manager
+# Pamir Inventory
 
 A bilingual inventory app built for a small shop and warehouse in France. The team shares one stock count and can switch between French and English.
 
@@ -22,6 +22,6 @@ npm run build
 npm start
 ```
 
-Open [Inventory Manager](http://127.0.0.1:4217/) and create the first Admin account. The app starts its own local PostgreSQL database. Use sample products and keep this development server private.
+Open [Pamir Inventory](http://127.0.0.1:4217/) and create the first Admin account. The app starts its own local PostgreSQL database. Use sample products and keep this development server private.
 
 See the [user guide](docs/guide.md) for camera capture, [phone installation and pilot checks](docs/guide.md#install-on-a-phone), backups and tests.

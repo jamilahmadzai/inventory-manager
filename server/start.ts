@@ -26,7 +26,7 @@ const timer = setInterval(
   3600000,
 )
 timer.unref()
-console.log((restored ? 'Recovered copy · ' : 'Inventory Manager · ') + app.url)
+console.log((restored ? 'Recovered copy · ' : 'Pamir Inventory · ') + app.url)
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.once(signal, async () => {
     clearInterval(timer)

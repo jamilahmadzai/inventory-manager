@@ -60,7 +60,7 @@ header:has(.large) {
 h1,
 h2,
 h3 {
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   line-height: 1.25;
 }
 h1 {
@@ -100,8 +100,7 @@ svg {
   flex: none;
 }
 button,
-input,
-select {
+input {
   color: inherit;
   font: inherit;
   border: 0;
@@ -130,8 +129,8 @@ button:enabled:active {
   filter: brightness(0.92);
 }
 :focus-visible:not(h1) {
-  outline: 3px solid var(--green);
-  outline-offset: 3px;
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
 }
 .icon,
 .lang {
@@ -178,7 +177,7 @@ footer {
   bottom: 0;
   background: white;
   margin-top: auto;
-  padding-top: 5px;
+  padding-top: 16px;
   z-index: 1;
 }
 .bulk-actions {
@@ -218,14 +217,22 @@ footer {
   background: #fff2ec;
 }
 .guide {
-  align-self: flex-start;
   text-align: left;
   padding: 0;
   gap: 6px;
   font-size: 0.875rem;
 }
 .shop {
-  margin: -3px 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-bottom: 12px;
+}
+.shop small,
+.search + .between small {
+  margin: 0;
 }
 .empty {
   text-align: center;
@@ -250,7 +257,7 @@ footer {
   background: var(--surface);
   padding: 0 16px;
   border-radius: 14px;
-  margin: 8px 0 24px;
+  margin: 8px 0 16px;
   color: var(--muted);
 }
 .search input::placeholder {
@@ -258,7 +265,7 @@ footer {
   opacity: 1;
 }
 .search + .between {
-  margin-bottom: 12px;
+  margin-bottom: 4px;
 }
 .history-link {
   font-size: .875rem;
@@ -413,8 +420,28 @@ footer {
   padding-inline: 0;
 }
 summary {
-  min-height: 48px;
-  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  list-style: none;
+  min-height: 52px;
+  padding: 12px 2px 12px 0;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: '';
+  flex: none;
+  margin-inline-start: auto;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translate(-2px, -2px) rotate(45deg);
+}
+details[open] > summary::after {
+  transform: translate(-2px, 2px) rotate(225deg);
 }
 .entry {
   flex: 1;
@@ -423,24 +450,33 @@ fieldset {
   padding: 0;
   border: 0;
 }
-label {
+label,
+legend {
   display: block;
+  padding: 0;
   font-size: 0.9375rem;
   font-weight: 600;
 }
-input:not([hidden]),
-select {
+input:not([hidden], [type=radio]) {
   display: block;
   min-width: 0;
   width: 100%;
   background: white;
   color: var(--ink);
-  border: 1px solid #80968e;
-  margin-top: 8px;
-  padding: 10px 12px;
-  min-height: 54px;
+  border: 1px solid #91a69f;
+  margin-top: 6px;
+  padding: 10px 14px;
+  min-height: 52px;
+  border-radius: 12px;
   font-size: 1.0625rem;
   font-weight: 500;
+}
+input:not([hidden], [type=radio]):focus,
+.search:focus-within,
+.stepper:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+  box-shadow: 0 0 0 3px var(--mint);
 }
 .search input:not([hidden]),
 .stepper input:not([hidden]) {
@@ -453,10 +489,22 @@ select {
   font-size: 1rem;
   font-weight: 400;
 }
-.entry label,
-.team form label,
-.access label {
-  margin: 18px 0 8px;
+.search input:focus,
+.stepper input:focus {
+  outline: none;
+  box-shadow: none;
+}
+.entry label {
+  margin: 16px 0 8px;
+}
+.entry details label:first-of-type {
+  margin-top: 6px;
+}
+.entry details:not([open]) {
+  margin-bottom: 0;
+}
+.entry details:not([open]) + .pair label {
+  margin-top: 8px;
 }
 .entry .pair label {
   display: flex;
@@ -515,12 +563,15 @@ select {
   margin-bottom: 14px;
 }
 .flag {
+  min-height: 48px;
   display: flex;
   align-items: center;
   gap: 12px;
 }
 .flag input:not([hidden]) {
   width: 24px;
+  min-height: 24px;
+  height: 24px;
   flex: none;
   accent-color: var(--green);
   margin: 0;
@@ -528,31 +579,119 @@ select {
 .reference {
   margin-bottom: 12px;
 }
+.profile {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+.profile small {
+  margin: 0;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--green);
+  background: var(--mint);
+}
+.profile .link {
+  font-size: 0.9375rem;
+  gap: 6px;
+}
+.permissions {
+  font-size: 0.9375rem;
+  margin: 14px 0 20px;
+}
+.team h2 {
+  font-size: 1.25rem;
+  margin: 24px 0 6px;
+}
+.team h2:first-child {
+  margin-top: 0;
+}
 .team details {
   border-bottom: 1px solid var(--line);
-  padding: 6px 0;
 }
 .team details[open] {
   padding-bottom: 20px;
 }
 .team summary {
-  min-height: 48px;
+  color: var(--ink);
+  padding-block: 16px;
+  min-height: 58px;
 }
-.team h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 20px;
+.team summary svg,
+.team details[open] > summary {
+  color: var(--green);
+}
+.team summary::after {
+  color: var(--muted);
 }
 .team .link {
   padding-inline: 0;
+}
+.team form {
+  padding-top: 4px;
+}
+.team form label + small,
+.welcome label + small {
+  margin-top: 6px;
+}
+.team form > :is(label, .role-picker):not(:first-child),
+.backup fieldset > label:not(:first-child),
+.welcome label + label {
+  margin-top: 16px;
 }
 .team form button,
 .welcome form button {
   margin-top: 20px;
 }
-.team fieldset {
-  margin-top: 20px;
+.team form .link {
+  margin-top: 6px;
+}
+.role-picker > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.role-picker label {
+  position: relative;
+}
+.role-picker label input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.role-picker label span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 4px;
+  min-height: 50px;
+  border: 1px solid #91a69f;
+  border-radius: 12px;
+}
+.role-picker input:not(:checked) + span svg {
+  display: none;
+}
+.role-picker input:checked + span {
+  color: var(--green);
+  background: var(--mint);
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.role-picker input:focus-visible + span {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
 }
 .welcome {
   margin: auto 0;
@@ -584,6 +723,17 @@ select {
 }
 .camera + .shutter {
   margin-block: 12px;
+}
+@media (min-width: 600px) {
+  :root {
+    background: var(--surface);
+  }
+  main {
+    background: white;
+    max-width: 560px;
+    padding: 28px 36px;
+    box-shadow: 0 0 30px #142b280a;
+  }
 }
 @media (max-width: 360px) {
   main {
@@ -639,8 +789,15 @@ select {
 .backup input[type=file] {
   font-size: 1rem;
 }
-.team .backup fieldset {
-  margin-top: 0;
+.backup input::file-selector-button {
+  background: var(--surface);
+  color: var(--green);
+  font: inherit;
+  font-weight: 600;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  margin-inline-end: 10px;
 }
 .backup button {
   width: 100%;

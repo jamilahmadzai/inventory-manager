@@ -59,7 +59,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.documentElement.lang = lang
-    document.title = t('Inventaire', 'Inventory') + ' · Inventory Manager'
+    document.title = t('Inventaire', 'Inventory') + ' · Pamir Inventory'
     localStorage.setItem('inventory-language', lang)
   }, [lang])
   const refresh = useCallback(
@@ -79,7 +79,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             : s,
         )
       }
-      setShop(data.name)
+      // Older installations used the previous app name as the initial shop label.
+      setShop(data.name === 'Inventory Manager' ? 'Pamir Inventory' : data.name)
       setReady(true)
       setFailed(false)
     },
@@ -318,11 +319,13 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       )}
       {screen.page === 'home' && (
         <>
-          <button className="guide" onClick={() => go({ page: 'team' })}>
-            <UserRound size={17} />
-            {user.name} · {roleLabel(user.role, t)}
-          </button>
-          <small className="shop">{shop}</small>
+          <div className="shop">
+            <small>{shop}</small>
+            <button className="guide" onClick={() => go({ page: 'team' })}>
+              <UserRound size={17} />
+              {user.name} · {roleLabel(user.role, t)}
+            </button>
+          </div>
           {!ready ? (
             <p role="status">{t('Chargement…', 'Loading…')}</p>
           ) : (

@@ -21,7 +21,7 @@ CREATE TABLE sessions (
 CREATE INDEX session_member ON sessions(member_id);
 CREATE TABLE shop (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-  name text NOT NULL DEFAULT 'Inventory Manager',
+  name text NOT NULL DEFAULT 'Pamir Inventory',
   revision bigint NOT NULL DEFAULT 0
 );
 INSERT INTO shop DEFAULT VALUES;

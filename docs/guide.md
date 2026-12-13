@@ -1,11 +1,11 @@
-# Inventory Manager
+# Pamir Inventory
 
 Open the private HTTPS address from your Admin. Use **EN** or **FR** to change languages. Sign in with your individual account.
 
 ## Set up the team
 
 1. On the hosted app, the owner signs in as **admin** with the password set in Supabase. Only the [local development server](#run-locally) offers first-visit Admin creation. Keep your password safe.
-2. Tap your username under **Inventory / Inventaire**, then **Add team member / Ajouter un membre**. Create a separate account for each Manager and Staff member. Everyone can change their own password here. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
+2. Tap your username under **Inventory / Inventaire**, then **Add team member / Ajouter un membre**. Enter a username, choose **Staff / Employé** or **Manager / Responsable**, and set a temporary password. Each new form defaults to Staff. Create a separate account for each person. Everyone can change their own password here. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
 3. To try two roles at once, use different browsers or separate browser profiles or separate phones. Tabs in the same profile share a login. Active sessions refresh the shared inventory roughly every four seconds.
 
 | Role | Permissions |
@@ -25,7 +25,7 @@ Open the link, sign in with your own account, then tap your name → **Install o
 | [iPhone · Safari](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) | Share → Add to Home Screen → turn on Open as Web App → Add | Partager → Sur l’écran d’accueil → activer Ouvrir comme app web → Ajouter |
 | [Android · Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en) | Menu → Install and create shortcut → Install | Menu → Installer et créer un raccourci → Installer |
 
-Open the box icon from the home screen and sign in again if asked. The app requires a connection. A shortcut or a forwarded link alone grants no inventory access. If a team member loses a phone, the Admin should revoke that account’s sessions.
+Open **Pamir Inventory** from the home screen and sign in again if asked. The app requires a connection. A shortcut or a forwarded link alone grants no inventory access. If a team member loses a phone, the Admin should revoke that account’s sessions.
 
 ## Pilot checklist
 
@@ -129,7 +129,7 @@ npm --prefix "$PWD" --workspaces=false run restore -- ".cache/your-file.imbackup
 
 ## Run locally
 
-Run from the Inventory Manager directory. Tested with Node 24.3, npm 11.4 and PostgreSQL 16.13. Put the matching PostgreSQL tools (including `initdb`, `postgres` and `pg_ctl`) on PATH. Use a regular local user account. Rebuild and restart after edits.
+Run from the project directory. Tested with Node 24.3, npm 11.4 and PostgreSQL 16.13. Put the matching PostgreSQL tools (including `initdb`, `postgres` and `pg_ctl`) on PATH. Use a regular local user account. Rebuild and restart after edits.
 
 ```sh
 npm --prefix "$PWD" --workspaces=false ci --ignore-scripts --cache "$PWD/.cache/npm"

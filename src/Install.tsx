@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, Share, EllipsisVertical } from 'lucide-react'
+import { Download, Share, EllipsisVertical, Smartphone } from 'lucide-react'
 import type { Text } from './shared.tsx'
 
 type Prompt = Event & { prompt: () => Promise<unknown> }
@@ -59,11 +59,14 @@ export function Install({ t, installed, install }: { t: Text } & ReturnType<type
   if (installed) return null
   return (
     <details className="install">
-      <summary>{t('Installer sur le téléphone', 'Install on phone')}</summary>
+      <summary>
+        <Smartphone size={20} />
+        {t('Installer sur le téléphone', 'Install on phone')}
+      </summary>
       <div className="install-title">
         <img src="/inventory.svg" alt="" width="56" height="56" />
         <div>
-          <strong>Inventory Manager</strong>
+          <strong>Pamir Inventory</strong>
           <small>{t('Connexion Internet requise', 'Internet connection required')}</small>
         </div>
       </div>
