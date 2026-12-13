@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, ChevronLeft, Search, Check } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ChevronLeft, Search, Check, RefreshCw } from 'lucide-react'
 import {
   InventoryError,
   type Mode,
@@ -13,7 +13,7 @@ import {
   type ReferenceChange,
   money,
 } from './inventory.ts'
-import { api, sync, type Snapshot } from './store.ts'
+import { api, sync, readLanguage, saveLanguage, type Snapshot } from './store.ts'
 import { useInstall } from './Install.tsx'
 import { Skeleton, Feedback } from './Feedback.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
@@ -53,15 +53,16 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const [user, setUser] = useState(initialUser)
   const [shop, setShop] = useState('')
   const latest = useRef<Snapshot | undefined>(undefined)
-  const [lang, setLang] = useState<Language>(() =>
-    localStorage.getItem('inventory-language') === 'en' ? 'en' : 'fr',
-  )
+  const [lang, setLang] = useState<Language>(readLanguage)
   const t: Text = (fr, en) => (lang === 'fr' ? fr : en)
   const ui = { lang, t }
   const switchLanguage = () => setLang(lang === 'fr' ? 'en' : 'fr')
   const [items, setItems] = useState<Product[]>([])
-  const [ready, setReady] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [lastSync, setLastSync] = useState<Date>()
+  const [issue, setIssue] = useState<'offline' | 'server'>()
+  const [refreshing, setRefreshing] = useState(false)
+  const retry = useRef<() => void>(() => {})
+  const ready = !!lastSync
   const [screen, setScreen] = useState<Screen>({ page: 'home' })
   const [archived, setArchived] = useState(false)
   const [archiveError, setArchiveError] = useState(false)
@@ -72,12 +73,14 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const noted = items.find((p) => p.id === notice?.id)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState(() => unfinished(initialUser.id))
+  const storageBlocked = pending === null
+  const failed = !!issue || storageBlocked
   const writing = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.documentElement.lang = lang
     document.title = t('Inventaire', 'Inventory') + ' · Pamir Inventory'
-    localStorage.setItem('inventory-language', lang)
+    saveLanguage(lang)
   }, [lang])
   const refresh = useCallback(
     (data: Snapshot) => {
@@ -98,37 +101,60 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       }
       // Older installations used the previous app name as the initial shop label.
       setShop(data.name === 'Inventory Manager' ? 'Pamir Inventory' : data.name)
-      setReady(true)
-      setFailed(false)
+      setLastSync(new Date())
+      setIssue(navigator.onLine ? undefined : 'offline')
     },
     [initialUser.id],
   )
   useEffect(() => {
-    let active = true
+    let generation = 0
     let reading = false
+    let delay = 4000
+    let timer: number | undefined
+    const offline = () => {
+      generation++
+      reading = false
+      clearTimeout(timer)
+      setRefreshing(false)
+      setIssue('offline')
+    }
     async function read() {
-      if (reading || document.hidden || !navigator.onLine) return
+      if (!navigator.onLine) return offline()
+      if (reading || document.hidden) return
+      const current = generation
+      const base = latest.current
+      clearTimeout(timer)
       reading = true
       try {
-        const data = await sync(latest.current)
-        if (active && navigator.onLine) refresh(data)
+        const data = await sync(base)
+        if (current !== generation) return
+        refresh(data)
+        delay = 4000
       } catch {
-        if (active) setFailed(true)
+        if (current !== generation) return
+        // A successful write may have superseded a slow, failed poll.
+        if (latest.current === base) setIssue(navigator.onLine ? 'server' : 'offline')
+        delay = Math.min(delay * 2, 30000)
       } finally {
-        reading = false
+        if (current === generation) {
+          reading = false
+          setRefreshing(false)
+          timer = window.setTimeout(read, delay)
+        }
       }
     }
-    const offline = () => setFailed(true)
-    if (!navigator.onLine) offline()
+    retry.current = () => {
+      if (!document.hidden) setRefreshing(true)
+      void read()
+    }
     window.addEventListener('offline', offline)
     window.addEventListener('online', read)
-    void read()
-    const timer = window.setInterval(read, 4000)
     window.addEventListener('focus', read)
     document.addEventListener('visibilitychange', read)
+    void read()
     return () => {
-      active = false
-      window.clearInterval(timer)
+      generation++
+      window.clearTimeout(timer)
       window.removeEventListener('offline', offline)
       window.removeEventListener('online', read)
       window.removeEventListener('focus', read)
@@ -203,12 +229,12 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     }
   }, [screen, saving, lang, pending])
   function confirmed(data: Snapshot, key: string, saved = true) {
+    const item = data.items?.find((p) => p.history.some((m) => m.key === key))
+    if (saved && !item) throw new InventoryError('offline')
     refresh(data)
     setArchived(false)
     setCategory('')
     setQuery('')
-    const item = data.items?.find((p) => p.history.some((m) => m.key === key))
-    if (saved && !item) throw new InventoryError('offline')
     forget(user.id, key)
     if (pending) setPending(unfinished(user.id))
     const event = item?.history.find((m) => m.key === key)
@@ -235,7 +261,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     try {
       // A prepared upload has no effect on stock. Discard it if its reply is lost.
       try {
-        await api('prepare', change)
+        const prepared = await api<{ key: string }>('prepare', change)
+        if (prepared.key !== key) throw new InventoryError('offline')
         remember(user.id, key)
       } catch (e) {
         if (!(e instanceof InventoryError) || e.message === 'offline') {
@@ -247,13 +274,17 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         const data = await sync(latest.current, 'commit', { key })
         confirmed(data, key)
       } catch (e) {
-        if (!(e instanceof InventoryError) || ['offline', 'login'].includes(e.message)) {
+        // Only a definite rejection can retire this ID without a ledger check.
+        if (
+          !(e instanceof InventoryError) ||
+          !['changed', 'invalid', 'duplicate', 'insufficient', 'forbidden'].includes(e.message)
+        ) {
           setPending(key)
           return
         }
         forget(user.id, key)
         if (e.message === 'changed') {
-          const data = await api<Snapshot>('inventory')
+          const data = await sync()
           refresh(data)
           const id = 'kind' in change ? change.id : 'id' in change.target ? change.target.id : undefined
           const current = data.items?.find((p) => p.id === id)
@@ -286,16 +317,20 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const archiveCount = items.filter((p) => p.archived).length
   const showingArchive = archived && !!archiveCount
   async function saveReference(change: ReferenceChange) {
+    if (failed || !navigator.onLine) throw new InventoryError('offline')
     if (writing.current) return
     writing.current = true
     setSaving(true)
     try {
       const data = await sync(latest.current, 'reference', change)
+      const updated = data.items?.find((p) => p.id === change.id)
+      if (!updated || updated.referenceVersion !== change.version + 1)
+        throw new InventoryError('offline')
       refresh(data)
       if (change.archived !== undefined) setArchived(false)
       if (change.archived !== undefined || change.category !== undefined) setCategory('')
       if (change.name || change.archived !== undefined || change.linkCode !== undefined) setQuery('')
-      go({ page: 'details', item: data.items!.find((p) => p.id === change.id)!, updated: true })
+      go({ page: 'details', item: updated, updated: true })
     } finally {
       writing.current = false
       setSaving(false)
@@ -354,6 +389,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         <Recovery
           key={pending}
           request={pending}
+          unavailable={!!issue}
+          refresh={() => retry.current()}
           items={items}
           {...ui}
           finish={(data, saved) => confirmed(data, pending, saved)}
@@ -426,18 +463,56 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       {recovered && (
         <strong className="recovered-label">{t('Copie restaurée', 'Recovered copy')}</strong>
       )}
-      {failed && (
-        <p role="alert" className="error">
-          {t(
-            'Hors connexion. Dernier stock connu. Reconnexion…',
-            'Offline. Showing last confirmed stock. Reconnecting…',
-          )}
-        </p>
+      {storageBlocked && (
+        <div className="sync-error error">
+          <span role="alert">
+            {t(
+              'Stockage du navigateur indisponible. Autorisez les données du site pour vérifier les demandes en attente avant de modifier le stock.',
+              'Browser storage unavailable. Allow site data so pending saves can be checked before editing stock.',
+            )}
+          </span>
+          <button className="link" onClick={() => setPending(unfinished(user.id))}>
+            {t('Vérifier', 'Check storage')}
+          </button>
+        </div>
+      )}
+      {(issue || (ready && screen.page === 'home')) && (
+        <div className={issue ? 'sync-error error' : 'sync-line'}>
+          <div>
+            {issue && (
+              <span role="alert">
+                {issue === 'offline'
+                  ? t('Hors connexion.', 'Offline.')
+                  : t(
+                      'Mode hors connexion. Serveur indisponible.',
+                      'Offline mode. Server unavailable.',
+                    )}{' '}
+                {ready
+                  ? t('Modifications suspendues.', 'Changes paused.')
+                  : t('Inventaire non chargé.', 'Inventory could not be loaded.')}
+              </span>
+            )}
+            {lastSync && (
+              <small>
+                {t('Dernière synchro', 'Last sync')} ·{' '}
+                {lastSync.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB', { timeStyle: 'medium' })}
+              </small>
+            )}
+          </div>
+          <button className="link" onClick={() => retry.current()} disabled={refreshing}>
+            <RefreshCw size={16} aria-hidden="true" />
+            {refreshing
+              ? t('Actualisation…', 'Refreshing…')
+              : issue
+                ? t('Réessayer', 'Retry')
+                : t('Actualiser', 'Refresh')}
+          </button>
+        </div>
       )}
       {screen.page === 'home' && (
         <>
           {!ready ? (
-            <Skeleton t={t} />
+            !issue && <Skeleton t={t} />
           ) : (
             <>
               {noted && !failed && (
@@ -686,7 +761,14 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           <p role="alert">{t('Accès refusé.', 'Access denied.')}</p>
         ))}
       {screen.page === 'team' && (
-        <Team installation={installation} user={user} t={t} shop={shop} refresh={refresh} />
+        <Team
+          offline={!!issue}
+          installation={installation}
+          user={user}
+          t={t}
+          shop={shop}
+          refresh={refresh}
+        />
       )}
     </main>
   )

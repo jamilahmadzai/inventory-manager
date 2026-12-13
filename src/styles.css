@@ -1266,3 +1266,39 @@ input[aria-invalid=true]:not([hidden], [type=radio]) {
     padding: 14px 12px;
   }
 }
+
+.boot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--green);
+  white-space: pre;
+}
+.sync-error > div, .sync-error > span {
+  flex: 1 1 12rem;
+}
+.sync-line, .sync-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.sync-line {
+  margin: -10px 0 4px;
+}
+.sync-line small, .sync-line button, .sync-error button {
+  margin: 0;
+  font-size: .8125rem;
+}
+.sync-line button, .sync-error button {
+  padding-inline: 4px;
+  gap: 6px;
+}
+.sync-error {
+  font-size: .9375rem;
+}
+.sync-error button {
+  color: inherit;
+  text-decoration: underline;
+}

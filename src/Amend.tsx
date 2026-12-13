@@ -163,12 +163,22 @@ export function Amend({
                   'Stock ou prix modifié. Vérifiez les nouvelles valeurs puis confirmez à nouveau.',
                   'Stock or price changed. Review the new values and confirm again.',
                 )
-              : error === 'forbidden'
-                ? t('Accès refusé.', 'Access denied.')
-                : t(
-                    'Vérifiez les données actuelles avant de réessayer.',
-                    'Check the latest product details before trying again.',
-                  )}
+              : error === 'storage'
+                ? t(
+                    'Stockage du site indisponible. Libérez de l’espace puis réessayez.',
+                    'Site storage unavailable. Free up space and try again.',
+                  )
+                : error === 'offline'
+                  ? t(
+                      'Enregistrement impossible. Vérifiez la connexion puis réessayez.',
+                      'Could not prepare the change. Check your connection and try again.',
+                    )
+                  : error === 'forbidden'
+                    ? t('Accès refusé.', 'Access denied.')
+                    : t(
+                        'Vérifiez les données actuelles avant de réessayer.',
+                        'Check the latest product details before trying again.',
+                      )}
           </Feedback>
         )}
       </fieldset>

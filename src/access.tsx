@@ -1,67 +1,94 @@
 import { Feedback, Skeleton } from './Feedback.tsx'
-import { lazy, Suspense, useState, useEffect, type FormEvent } from 'react'
+import {
+  Component,
+  lazy,
+  Suspense,
+  useState,
+  useRef,
+  useEffect,
+  type ReactNode,
+  type FormEvent,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import mark from '../public/inventory.svg?raw'
 import { ArrowRight } from 'lucide-react'
 import type { Member, Language } from './inventory.ts'
-import { api, bindAccount } from './store.ts'
+import { api, bindAccount, readLanguage, saveLanguage } from './store.ts'
 import './styles.css'
 
 const Inventory = lazy(() => import('./main.tsx'))
 type Auth = { user?: Member; setup: boolean; recovered?: boolean }
 function Access() {
   const [session, setSession] = useState<Auth>()
-  const [lang, setLang] = useState<Language>(() =>
-    localStorage.getItem('inventory-language') === 'en' ? 'en' : 'fr',
-  )
+  const [lang, setLang] = useState<Language>(readLanguage)
+  const loading = useRef(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const t = (fr: string, en: string) => (lang === 'fr' ? fr : en)
-  function load() {
-    api<Auth>('session')
-      .then((data) => {
-        bindAccount(data.user)
-        setSession(data)
-        setError('')
-      })
-      .catch(() => setError('offline'))
+  async function load() {
+    if (loading.current) return
+    loading.current = true
+    setBusy(true)
+    setError('')
+    try {
+      const data = await api<Auth>('session')
+      if (typeof data.setup !== 'boolean' || (data.user && !data.user.id)) throw Error('session')
+      bindAccount(data.user)
+      setSession(data)
+    } catch {
+      setSession(undefined)
+      setError('offline')
+    } finally {
+      loading.current = false
+      setBusy(false)
+    }
   }
   useEffect(() => {
-    load()
-    const clear = () => {
+    void load()
+    const clear = (event: Event) => {
       bindAccount()
       setSession((previous) => ({ setup: false, recovered: previous?.recovered }))
-      setError('')
-      setLang(localStorage.getItem('inventory-language') === 'en' ? 'en' : 'fr')
+      setError(event.type === 'session-expired' ? 'expired' : '')
+      setLang(readLanguage())
+      document.title = 'Pamir Inventory'
     }
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) {
-        clear()
-        load()
+        clear(event)
+        setSession(undefined)
+        void load()
       }
     }
+    window.addEventListener('session-expired', clear)
     window.addEventListener('signed-out', clear)
     window.addEventListener('pageshow', restore)
     return () => {
+      window.removeEventListener('session-expired', clear)
       window.removeEventListener('signed-out', clear)
       window.removeEventListener('pageshow', restore)
     }
   }, [])
   useEffect(() => {
     document.documentElement.lang = lang
-    localStorage.setItem('inventory-language', lang)
+    saveLanguage(lang)
   }, [lang])
+  useEffect(() => {
+    if (session || error !== 'offline') return
+    window.addEventListener('online', load)
+    return () => window.removeEventListener('online', load)
+  }, [session, error])
   const setup = import.meta.env.MODE !== 'cloud' && session?.setup
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (busy || loading.current) return
+    setError('')
     setBusy(true)
     const form = new FormData(event.currentTarget)
     try {
       await api(setup ? 'setup' : 'login', { name: form.get('name'), password: form.get('password') })
-      load()
+      await load()
     } catch (e) {
-      if ((e as Error).message === 'forbidden') load()
+      if ((e as Error).message === 'forbidden') await load()
       else setError((e as Error).message)
     } finally {
       setBusy(false)
@@ -150,11 +177,16 @@ function Access() {
         )}
         {error && (
           <Feedback>
-            {error === 'offline'
-              ? t('Serveur indisponible.', 'Server unavailable.')
-              : error === 'locked'
-                ? t('Réessayez dans une minute.', 'Try again in one minute.')
-                : t('Identifiant ou mot de passe invalide.', 'Invalid username or password.')}
+            {error === 'expired'
+              ? t(
+                  'Session terminée. Reconnectez-vous avec le même compte pour vérifier tout enregistrement en attente.',
+                  'Session ended. Sign in with the same account to check any pending save.',
+                )
+              : error === 'offline'
+                ? t('Serveur indisponible.', 'Server unavailable.')
+                : error === 'locked'
+                  ? t('Réessayez dans une minute.', 'Try again in one minute.')
+                  : t('Identifiant ou mot de passe invalide.', 'Invalid username or password.')}
           </Feedback>
         )}
         {!session &&
@@ -169,4 +201,34 @@ function Access() {
     </main>
   )
 }
-createRoot(document.getElementById('root')!).render(<Access />)
+// Also handles a stale or unreachable application bundle after an update.
+class AppBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    if (!this.state.failed) return this.props.children
+    const en = document.documentElement.lang === 'en' || readLanguage() === 'en'
+    return (
+      <main className="access">
+        <div className="welcome">
+          <h1 className="large">Pamir Inventory</h1>
+          <p role="alert">
+            {en
+              ? 'The app could not open this screen. Reload, then check history before repeating a save.'
+              : 'Écran indisponible. Rechargez l’application puis vérifiez l’historique avant de répéter une opération.'}
+          </p>
+          <button className="primary" onClick={() => location.reload()}>
+            {en ? 'Reload app' : 'Recharger l’application'}
+          </button>
+        </div>
+      </main>
+    )
+  }
+}
+createRoot(document.getElementById('root')!).render(
+  <AppBoundary>
+    <Access />
+  </AppBoundary>,
+)

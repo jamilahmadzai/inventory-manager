@@ -147,7 +147,10 @@ test('slow scanner offers guidance, times out and releases the camera without a 
   await button(page, 'Ajouter').click()
   await button(page, 'Scanner un code').click()
   await expect(button(page, 'Lampe')).toBeVisible()
+  // Let the background inventory read finish before advancing past its network timeout.
+  const poll = page.waitForResponse('**/api/inventory')
   await page.clock.fastForward(7000)
+  await (await poll).finished()
   await expect(page.getByText(/Rapprochez le code/)).toBeVisible()
   await page.clock.fastForward(60000)
   await expect(page.getByRole('alert')).toContainText('Caméra arrêtée')

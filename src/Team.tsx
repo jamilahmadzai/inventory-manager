@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Install, type useInstall } from './Install.tsx'
 import { Backup } from './Backup.tsx'
 import { Check, KeyRound, LogOut, Settings, UserRound, UserRoundPlus } from 'lucide-react'
-import { api, signOut, type Snapshot } from './store.ts'
+import { api, signOut, sync, type Snapshot } from './store.ts'
 import type { Member, Role } from './inventory.ts'
 import { Feedback, Skeleton } from './Feedback.tsx'
 import type { Text } from './shared.tsx'
@@ -22,11 +22,13 @@ function fields(e: FormEvent<HTMLFormElement>) {
 
 export function Team({
   installation,
+  offline,
   user,
   t,
   shop,
   refresh,
 }: {
+  offline: boolean
   installation: ReturnType<typeof useInstall>
   user: Member
   t: Text
@@ -38,15 +40,24 @@ export function Team({
   const [message, setMessage] = useState<{ at: string; code: string }>()
   const [busy, setBusy] = useState(false)
   const admin = user.role === 'admin'
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    if (admin)
-      api<Account[]>('team')
-        .then(setMembers)
-        .catch(() => {
-          setMembers([])
-          setMessage({ at: 'team', code: 'offline' })
-        })
-  }, [admin])
+    if (!admin || offline) return
+    let active = true
+    setLoadFailed(false)
+    api<Account[]>('team')
+      .then((list) => {
+        if (!Array.isArray(list)) throw Error('invalid')
+        if (active) setMembers(list)
+      })
+      .catch(() => {
+        if (active) setLoadFailed(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [admin, attempt, offline])
   async function run(at: string, task: () => Promise<void>) {
     if (busy) return
     setBusy(true)
@@ -123,7 +134,7 @@ export function Team({
                 'Open a product to adjust stock in bulk, change its price or enter the actual count.',
               )}
       </p>
-      <fieldset disabled={busy} onChange={() => setMessage(undefined)}>
+      <fieldset disabled={busy || offline} onChange={() => setMessage(undefined)}>
         {admin && (
           <div className="segments pair" role="group" aria-label="Administration">
             {(['team', 'settings'] as const).map((id) => (
@@ -141,8 +152,16 @@ export function Team({
         )}
         {admin && (
           <div id="admin-team" hidden={panel !== 'team'}>
-            {feedback('team')}
-            {!members && <Skeleton t={t} rows={2} />}
+            {loadFailed ? (
+              <>
+                <Feedback>{t('Équipe indisponible.', 'Could not load the team.')}</Feedback>
+                <button className="link" onClick={() => setAttempt(attempt + 1)}>
+                  {t('Réessayer', 'Retry')}
+                </button>
+              </>
+            ) : (
+              !members && !offline && <Skeleton t={t} rows={2} />
+            )}
             {members
               ?.filter((m) => m.id !== user.id)
               .map((m) => (
@@ -266,7 +285,7 @@ export function Team({
                 <form
                   onSubmit={(e) => {
                     const data = fields(e)
-                    void run('shop', async () => refresh(await api<Snapshot>('settings', data)))
+                    void run('shop', async () => refresh(await sync(undefined, 'settings', data)))
                   }}
                 >
                   <label>

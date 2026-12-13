@@ -378,15 +378,20 @@ export function Entry({
                       'Nom ou code déjà utilisé. Vérifiez le produit.',
                       'Name or code already in use. Check the product.',
                     )
-                  : error === 'storage' || error === 'offline'
+                  : error === 'storage'
                     ? t(
-                        'Enregistrement impossible. Vérifiez la connexion et le stockage du navigateur puis réessayez.',
-                        'Could not prepare this change. Check your connection and browser storage, then retry.',
+                        'Stock inchangé. Autorisez le stockage du site ou libérez de l’espace, puis réessayez.',
+                        'Stock unchanged. Allow site storage or free up space, then try again.',
                       )
-                    : t(
-                        'Stock modifié ou saisie invalide. Revenez à l’inventaire et vérifiez.',
-                        'Stock changed or input invalid. Return to inventory and check.',
-                      )}
+                    : error === 'offline'
+                      ? t(
+                          'Enregistrement impossible. Vérifiez la connexion et le stockage du navigateur puis réessayez.',
+                          'Could not prepare this change. Check your connection and browser storage, then retry.',
+                        )
+                      : t(
+                          'Stock modifié ou saisie invalide. Revenez à l’inventaire et vérifiez.',
+                          'Stock changed or input invalid. Return to inventory and check.',
+                        )}
           </Feedback>
         )}
       </fieldset>

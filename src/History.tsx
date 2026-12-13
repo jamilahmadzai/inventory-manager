@@ -209,15 +209,20 @@ export function Reverse({
                     'Stock insuffisant ou quantité hors limites.',
                     'Insufficient stock or quantity out of range.',
                   )
-                : error === 'changed'
+                : error === 'storage'
                   ? t(
-                      'Stock ou prix modifié. Vérifiez puis confirmez à nouveau.',
-                      'Stock or price changed. Review and confirm again.',
+                      'Stockage du site indisponible. Libérez de l’espace puis réessayez.',
+                      'Site storage unavailable. Free up space and try again.',
                     )
-                  : t(
-                      'Annulation impossible. Vérifiez la connexion et les données.',
-                      'Unable to reverse. Check your connection and the product history.',
-                    )}
+                  : error === 'changed'
+                    ? t(
+                        'Stock ou prix modifié. Vérifiez puis confirmez à nouveau.',
+                        'Stock or price changed. Review and confirm again.',
+                      )
+                    : t(
+                        'Annulation impossible. Vérifiez la connexion et les données.',
+                        'Unable to reverse. Check your connection and the product history.',
+                      )}
           </Feedback>
         )}
       </fieldset>
