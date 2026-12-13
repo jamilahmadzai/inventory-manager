@@ -587,8 +587,7 @@ footer {
   margin-bottom: 20px;
   grid-template-rows: 100%;
 }
-.replace,
-.camera button {
+.replace {
   position: absolute;
   right: 10px;
   bottom: 10px;
@@ -599,25 +598,47 @@ footer {
   width: 100%;
   display: block;
   max-height: 42vh;
-  object-fit: cover;
-}
-.camera span {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
+  object-fit: contain;
+  min-height: 180px;
   background: var(--ink);
-  color: white;
-  padding: 8px 12px;
-  border-radius: 12px;
+}
+.camera-controls {
+  position: absolute;
+  inset: 10px 10px auto;
+  display: flex;
+  gap: 8px;
+}
+.camera-controls button {
+  background: white;
+}
+.camera-controls button:last-child {
+  margin-left: auto;
+}
+.camera-controls button[aria-pressed=true] {
+  background: var(--mint);
+  color: var(--green);
+}
+.viewfinder > small {
+  margin: 8px 0 12px;
+  text-align: center;
+}
+.similarity, .scan-result {
+  color: var(--green);
+  font-weight: 600;
+}
+.product:has(.similarity) .thumb {
+  width: 72px;
+  height: 72px;
 }
 .camera.scanner::before {
   content: '';
   position: absolute;
-  inset: 23% 10% 29%;
+  inset: 34% 10% 18%;
+  pointer-events: none;
   border: 2px solid white;
   border-radius: 16px;
 }
-.camera + .pair,
+.capture-options,
 .primary + .pair {
   margin: 12px 0;
 }
@@ -957,12 +978,8 @@ input[aria-invalid=true]:not([hidden], [type=radio]) {
 .access .lang {
   margin-inline-start: auto;
 }
-.camera.still video {
-  object-fit: contain;
-  background: var(--ink);
-}
-.camera + .shutter {
-  margin-block: 12px;
+.viewfinder + .link {
+  margin: 4px auto;
 }
 @media (min-width: 600px) {
   :root {

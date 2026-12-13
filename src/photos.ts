@@ -10,9 +10,19 @@ async function decoder() {
   return reader
 }
 
-export async function openCamera(video: HTMLVideoElement, signal: AbortSignal) {
+export async function openCamera(
+  video: HTMLVideoElement,
+  signal: AbortSignal,
+  deviceId: string | undefined,
+  interrupted: () => void,
+) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('No camera', 'NotFoundError')
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: 'environment' } },
+    video: {
+      ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }),
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+    },
     audio: false,
   })
   const stop = () => {
@@ -21,9 +31,13 @@ export async function openCamera(video: HTMLVideoElement, signal: AbortSignal) {
   }
   if (signal.aborted) return stop()
   signal.addEventListener('abort', stop, { once: true })
-  video.srcObject = stream
   try {
+    const track = stream.getVideoTracks()[0]
+    if (!track || track.readyState === 'ended') throw new DOMException('Ended', 'NotReadableError')
+    track.addEventListener('ended', interrupted, { signal })
+    video.srcObject = stream
     await video.play()
+    if (!signal.aborted) return track
   } catch (error) {
     stop()
     throw error
@@ -36,9 +50,8 @@ export async function scan(
   signal: AbortSignal,
   previousCode?: string,
 ) {
-  await openCamera(video, signal)
-  if (signal.aborted) return
   const reader = await decoder()
+  if (signal.aborted) return
   let timer: number | undefined
   signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
   const frame = document.createElement('canvas')
@@ -100,8 +113,8 @@ function decode(
       ? Math.max(source.naturalWidth, source.naturalHeight)
       : Math.max(source.videoWidth, source.videoHeight)
   // Try resampling sharp QR edges and quarter-turning vertical linear barcodes.
-  draw(canvas, source, Math.min(side, 1600) * (variant === 1 ? 5 / 6 : 1), variant === 2)
   try {
+    draw(canvas, source, Math.min(side, 1600) * (variant === 1 ? 5 / 6 : 1), variant === 2)
     return reader.decodeFromCanvas(canvas).getText().trim() || undefined
   } catch {
     return undefined
@@ -119,16 +132,29 @@ function signature(image: HTMLCanvasElement): number[] {
   return Array.from(ctx.getImageData(0, 0, 10, 10).data).filter((_, i) => i % 4 !== 3)
 }
 
-// Normalized
-// cross-correlation makes brightness changes less important than label layout.
+// Normalized cross-correlation makes brightness changes less important than label layout.
 function normalizedGrid(rgb: number[]) {
   if (rgb.length !== 300) return null
+  const channels = [0, 0, 0]
+  rgb.forEach((value, i) => {
+    channels[i % 3] += value / 100
+  })
+  // A solid colour can have a large RGB spread without containing a visible label.
+  const variation = rgb.reduce((sum, n, i) => sum + (n - channels[i % 3]) ** 2, 0)
+  if (variation < 8 ** 2 * rgb.length) return null
   const mean = rgb.reduce((s, n) => s + n, 0) / rgb.length
   const centered = rgb.map((n) => n - mean)
   const length = Math.hypot(...centered)
-  // Do not magnify noise from nearly blank pictures.
-  if (length < 8 * Math.sqrt(rgb.length)) return null
-  return centered.map((n) => n / length)
+  // Compare label colours separately so a similar outline alone has less influence.
+  const colour = rgb.map((value, i) => {
+    const j = i - (i % 3)
+    return value - (rgb[j] + rgb[j + 1] + rgb[j + 2]) / 3
+  })
+  const colourLength = Math.hypot(...colour)
+  if (colourLength < 5 * Math.sqrt(rgb.length)) return centered.map((n) => n / length)
+  const combined = centered.map((n, i) => n / length + (0.25 * colour[i]) / colourLength)
+  const norm = Math.hypot(...combined)
+  return combined.map((n) => n / norm)
 }
 
 function rotateGrid(grid: number[]) {
@@ -153,7 +179,6 @@ export function candidates(items: Product[], query: number[]) {
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
-    .map((x) => x.p)
 }
 
 export function captureFrame(video: HTMLVideoElement): Promise<Blob> {
@@ -166,8 +191,8 @@ export function captureFrame(video: HTMLVideoElement): Promise<Blob> {
 
 export async function readImage(source: Blob): Promise<Input> {
   const image = new Image()
-  if (!/^image\/(png|jpeg|webp|heic|heif)$/.test(source.type) || source.size > 16000000)
-    throw new Error('format')
+  if (source.size > 16000000) throw new Error('size')
+  if (!/^image\/(png|jpeg|webp|heic|heif)$/.test(source.type)) throw new Error('format')
   image.src = URL.createObjectURL(source)
   try {
     await image.decode()

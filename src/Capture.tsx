@@ -1,134 +1,107 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, ScanLine, ImagePlus, X } from 'lucide-react'
+import { Camera, ScanLine, ImagePlus } from 'lucide-react'
 import type { Text } from './shared.tsx'
-import { openCamera, captureFrame, scan, readImage, type Input } from './photos.ts'
+import { captureFrame, readImage, type Input } from './photos.ts'
+import { CameraPreview, type CameraMode, type CameraProblem } from './CameraPreview.tsx'
 
 export function Capture({
   t,
   onResult,
   previousCode,
   onBusy,
+  retake = false,
+  photoOnly = false,
 }: {
   t: Text
   onResult: (input: Input, live?: boolean) => void
   previousCode?: string
-  onBusy: (busy: boolean) => void
+  onBusy?: (busy: boolean) => void
+  photoOnly?: boolean
+  retake?: boolean
 }) {
-  const [camera, setCamera] = useState<'scan' | 'photo' | false>(previousCode ? 'scan' : false)
-  const [ready, setReady] = useState(false)
+  const [camera, setCamera] = useState<CameraMode | null>(
+    photoOnly ? 'photo' : previousCode ? 'scan' : null,
+  )
   const previous = useRef(previousCode)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<'camera' | 'photo'>()
-  const video = useRef<HTMLVideoElement>(null)
+  const [error, setError] = useState<CameraProblem | 'photo' | 'size' | 'format' | 'label'>()
   const picker = useRef<HTMLInputElement>(null)
   const mounted = useRef(true)
-  const handler = useRef(onResult)
-  handler.current = onResult
   useEffect(() => {
     mounted.current = true
-    const hide = () => {
-      if (document.hidden) setCamera(false)
-    }
-    document.addEventListener('visibilitychange', hide)
     return () => {
       mounted.current = false
-      document.removeEventListener('visibilitychange', hide)
     }
   }, [])
-  useEffect(() => {
-    if (!camera) return
-    const controller = new AbortController()
-    const opening =
-      camera === 'photo'
-        ? openCamera(video.current!, controller.signal)
-        : scan(
-            video.current!,
-            (code) => {
-              controller.abort()
-              setCamera(false)
-              handler.current({ code }, true)
-            },
-            controller.signal,
-            previous.current,
-          )
-    opening.catch(() => {
-      if (controller.signal.aborted) return
-      setCamera(false)
-      setError('camera')
-    })
-    return () => controller.abort()
-  }, [camera])
+
   async function photo(source: File | HTMLVideoElement) {
-    setCamera(false)
+    setCamera(null)
     setBusy(true)
-    onBusy(true)
+    onBusy?.(true)
     setError(undefined)
     try {
       const data = await readImage(source instanceof File ? source : await captureFrame(source))
-      if (mounted.current) handler.current(data)
-    } catch {
-      if (mounted.current) setError('photo')
+      if (!mounted.current) return
+      if (photoOnly && data.code) setError('label')
+      else onResult(data)
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : ''
+      if (mounted.current) setError(reason === 'size' || reason === 'format' ? reason : 'photo')
     } finally {
       if (mounted.current) {
         setBusy(false)
-        onBusy(false)
+        onBusy?.(false)
       }
     }
+  }
+  function choosePhoto() {
+    setCamera(null)
+    picker.current?.click()
+  }
+  function start(mode: CameraMode) {
+    previous.current = undefined
+    setError(undefined)
+    setCamera(mode)
   }
   return (
     <>
       {camera ? (
-        <div className={camera === 'photo' ? 'camera still' : 'camera scanner'}>
-          <video key={camera} ref={video} muted playsInline autoPlay onPlaying={() => setReady(true)} />
-          <button className="icon" aria-label={t('Arrêter', 'Stop')} onClick={() => setCamera(false)}>
-            <X />
-          </button>
-          {camera === 'scan' && <span>{t('Cadrez le code', 'Centre the code')}</span>}
-        </div>
-      ) : (
-        <button
-          disabled={busy}
-          className="primary"
-          onClick={() => {
-            setError(undefined)
-            previous.current = undefined
-            setCamera('scan')
+        <CameraPreview
+          key={camera}
+          mode={camera}
+          previousCode={previous.current}
+          t={t}
+          stop={(problem) => {
+            setCamera(null)
+            setError(problem)
           }}
-        >
-          <ScanLine />
-          {t('Scanner un code', 'Scan a code')}
-        </button>
+          found={(code) => {
+            setCamera(null)
+            onResult({ code }, true)
+            navigator.vibrate?.(45)
+          }}
+          capture={photo}
+        />
+      ) : (
+        !photoOnly && (
+          <button type="button" disabled={busy} className="primary" onClick={() => start('scan')}>
+            <ScanLine />
+            {t('Scanner un code', 'Scan a code')}
+          </button>
+        )
       )}
       {camera === 'photo' ? (
-        <button
-          className="primary shutter"
-          disabled={!ready || busy}
-          onClick={() => void photo(video.current!)}
-        >
-          <Camera /> {t('Capturer', 'Capture photo')}
+        <button type="button" className="link" onClick={choosePhoto}>
+          <ImagePlus size={19} />
+          {t('Choisir une photo', 'Choose photo')}
         </button>
       ) : (
-        <div className="pair">
-          <button
-            className="tool"
-            disabled={busy}
-            onClick={() => {
-              setError(undefined)
-              setReady(false)
-              setCamera('photo')
-            }}
-          >
+        <div className="pair capture-options">
+          <button type="button" className="tool" disabled={busy} onClick={() => start('photo')}>
             <Camera />
-            {t('Prendre une photo', 'Take photo')}
+            {retake ? t('Reprendre', 'Retake photo') : t('Prendre une photo', 'Take photo')}
           </button>
-          <button
-            className="tool"
-            disabled={busy}
-            onClick={() => {
-              setCamera(false)
-              picker.current?.click()
-            }}
-          >
+          <button type="button" className="tool" disabled={busy} onClick={choosePhoto}>
             <ImagePlus />
             {t('Choisir une photo', 'Choose photo')}
           </button>
@@ -148,15 +121,42 @@ export function Capture({
       {busy && <p role="status">{t('Lecture…', 'Reading…')}</p>}
       {error && (
         <p className="error" role="alert">
-          {error === 'camera'
-            ? t(
-                'Caméra indisponible. Choisissez une photo ou recherchez le produit.',
-                'Camera unavailable. Choose a photo or search instead.',
-              )
-            : t(
+          {
+            {
+              label: t(
+                'Code détecté. Photographiez la face avant sans code visible.',
+                'Code detected. Photograph the front without a visible code.',
+              ),
+              permission: t(
+                'Caméra bloquée. Autorisez la caméra dans les réglages du site, puis réessayez ou choisissez une photo.',
+                'Camera unavailable. Allow camera access in site settings, then retry or choose a photo.',
+              ),
+              unavailable: t(
+                'Caméra indisponible. Fermez les autres applications utilisant la caméra ou choisissez une photo.',
+                'Camera unavailable. Close other apps using the camera or choose a photo.',
+              ),
+              interrupted: t(
+                'Caméra interrompue. Réessayez ou choisissez une photo.',
+                'Camera interrupted. Try again or choose a photo.',
+              ),
+              timeout: t(
+                'Caméra arrêtée après une minute. Relancez-la si nécessaire.',
+                'Camera stopped after one minute. Tap to start again.',
+              ),
+              size: t(
+                'Photo trop volumineuse. Choisissez une image de 16 Mo maximum.',
+                'Photo too large. Choose an image up to 16 MB.',
+              ),
+              format: t(
+                'Format non pris en charge. Choisissez une image JPG, PNG ou WebP.',
+                'Unsupported format. Choose a JPG, PNG or WebP image.',
+              ),
+              photo: t(
                 'Photo illisible. Essayez un fichier JPG ou PNG de moins de 16 Mo.',
                 'Cannot read the image. Try a JPG or PNG under 16 MB.',
-              )}
+              ),
+            }[error]
+          }
         </p>
       )}
     </>

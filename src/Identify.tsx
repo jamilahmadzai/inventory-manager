@@ -37,6 +37,7 @@ export function Identify({
   const text = query.trim()
   function identify(input: Input, live = false) {
     setError(undefined)
+    if (live) setPending(undefined)
     if (!input.code) setDismissed(false)
     setQuery('')
     if (input.code) {
@@ -66,16 +67,15 @@ export function Identify({
         setError('unknown')
         return
       }
-      select({ input })
+      select({ input, scannedCode: live ? input.code : undefined })
     } else if (!sell && !active.length) select({ input })
     else setPending(input)
   }
+  const matches = !text && !dismissed && pending?.signature ? candidates(active, pending.signature) : []
   const results = text
     ? searchProducts(active, text)
     : pending?.signature
-      ? dismissed
-        ? []
-        : candidates(active, pending.signature)
+      ? matches.map((match) => match.p)
       : active
   function choose(item: Product) {
     if (text && findCode([item], text)) identify({ code: text })
@@ -96,11 +96,14 @@ export function Identify({
       <Capture
         t={t}
         onResult={identify}
+        retake={!!pending}
         previousCode={previousCode}
         onBusy={(v) => {
           setBusy(v)
           if (v) {
             setError(undefined)
+            setPending(undefined)
+            setDismissed(false)
           }
         }}
       />
@@ -131,14 +134,19 @@ export function Identify({
       )}
       {pending && (
         <div className="review" data-dirty={!sell}>
-          <img src={pending.photo} alt="" />
+          <img src={pending.photo} alt={t('Photo à comparer', 'Photo to compare')} />
           <strong>
             {dismissed
               ? t('Photo conservée pour le nouveau produit.', 'Photo kept for the new product.')
-              : t(
-                  'Vérifiez le produit et le format avant de choisir.',
-                  'Check product and size before selecting.',
-                )}
+              : matches.length > 1 && matches[0].score - matches[1].score < 0.06
+                ? t(
+                    'Emballages similaires. Vérifiez le format sur l’étiquette.',
+                    'Similar packaging. Check the size on the label.',
+                  )
+                : t(
+                    'Vérifiez le produit et le format avant de choisir.',
+                    'Check product and size before selecting.',
+                  )}
           </strong>
         </div>
       )}
@@ -181,16 +189,22 @@ export function Identify({
       )}
       {pending && !dismissed && !query.trim() && !results.length && (
         <p>
-          {t(
-            'Essayez une photo de face, un code ou le nom du produit.',
-            'Try a front view, a code or the product name.',
-          )}
+          {!active.some((item) => item.signature)
+            ? t(
+                'Aucune photo de référence. Recherchez le nom ou scannez le code.',
+                'No reference photos. Search by name or scan the code.',
+              )
+            : t(
+                'Essayez une photo de face bien éclairée, un code ou le nom du produit.',
+                'Try a well-lit front view, a code or the product name.',
+              )}
         </p>
       )}
-      {results.map((item) => (
+      {results.map((item, index) => (
         <ProductRow
           key={item.id}
           item={item}
+          similarity={matches[index]?.score}
           t={t}
           lang={lang}
           disabled={busy || (sell && !item.count)}

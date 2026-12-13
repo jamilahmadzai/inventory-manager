@@ -114,6 +114,7 @@ export function Reference({
         {manage && <CategoryField items={items} value={category} change={setCategory} t={t} />}
         <Capture
           t={t}
+          retake={!!photo}
           onBusy={(v) => {
             setBusy(v)
             if (v) setError(undefined)

@@ -1,7 +1,8 @@
+import { Capture } from './Capture.tsx'
 import { CategoryField } from './Catalogue.tsx'
 import { Feedback } from './Feedback.tsx'
 import { useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, Minus, Plus, Package } from 'lucide-react'
+import { ArrowRight, Camera, Minus, Plus, Package } from 'lucide-react'
 import {
   cleanCategory,
   findCode,
@@ -45,6 +46,8 @@ export function Entry({
   const [category, setCategory] = useState('')
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState(sell ? '1' : '')
+  const [picture, setPicture] = useState(input)
+  const [takingPhoto, setTakingPhoto] = useState(false)
   const [code, setCode] = useState(input?.code ?? '')
   const [byCase, setByCase] = useState(!!selection.carton)
   const [error, setError] = useState('')
@@ -78,13 +81,14 @@ export function Entry({
   const validQuantity =
     count && quantity > 0 && Number.isSafeInteger(quantity) && Number.isSafeInteger(after) && after >= 0
   const valid =
+    !takingPhoto &&
     validQuantity &&
     cents &&
     Number.isSafeInteger(quantity * cents) &&
     !blockedCode &&
     !claimed &&
     (item || name.trim())
-  const photo = item?.photo ?? input?.photo
+  const photo = item?.photo ?? picture?.photo
   const units = quantity === 1 ? t('unité', 'unit') : t('unités', 'units')
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -99,7 +103,8 @@ export function Entry({
         }
       : {
           create: {
-            ...input,
+            photo: picture?.photo,
+            signature: picture?.signature,
             code: code.trim() || undefined,
             name: name.trim(),
             category: cleanCategory(category) || undefined,
@@ -130,7 +135,7 @@ export function Entry({
           price ||
           qty !== (sell ? '1' : '') ||
           code !== (input?.code ?? '') ||
-          input?.photo
+          picture?.photo
         )
       }
       onSubmit={submit}
@@ -139,12 +144,42 @@ export function Entry({
       }}
     >
       <fieldset disabled={saving}>
-        <div className={!photo ? 'hero compact' : 'hero'}>
-          {photo ? <img src={photo} alt={item?.name ?? name} /> : <Package size={32} />}
-          <button type="button" className="replace" onClick={cancel}>
-            {t('Changer', 'Change')}
-          </button>
-        </div>
+        {takingPhoto ? (
+          <>
+            <Capture
+              t={t}
+              photoOnly
+              retake={!!photo}
+              onResult={(data) => {
+                setPicture(data)
+                setTakingPhoto(false)
+              }}
+            />
+            <button type="button" className="link" onClick={() => setTakingPhoto(false)}>
+              {t('Annuler', 'Cancel')}
+            </button>
+          </>
+        ) : (
+          <>
+            <div className={!photo ? 'hero compact' : 'hero'}>
+              {photo ? <img src={photo} alt={item?.name ?? name} /> : <Package size={32} />}
+              <button type="button" className="replace" onClick={cancel}>
+                {t('Changer', 'Change')}
+              </button>
+            </div>
+            {!item && (
+              <button type="button" className="link" onClick={() => setTakingPhoto(true)}>
+                <Camera size={18} />
+                {photo ? t('Reprendre', 'Retake photo') : t('Ajouter une photo', 'Add photo')}
+              </button>
+            )}
+          </>
+        )}
+        {selection.scannedCode && (code || item) && (
+          <small className="scan-result" role="status">
+            {t('Code lu', 'Code scanned')}
+          </small>
+        )}
         {(code || item?.code || selection.carton) && (
           <div className="between">
             <small className="code">
