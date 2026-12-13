@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { InventoryError } from '../src/inventory.ts'
 import { login, hash, team, requireAdmin, changePassword, session, provisioned } from './auth.ts'
 import { backup } from './backup.ts'
-import { snapshot, writeStock, prepare, recovery, commit } from './stock.ts'
+import { historyPage, snapshot, writeStock, prepare, recovery, commit } from './stock.ts'
 
 let attempts: number[] = []
 export async function api(
@@ -17,6 +17,7 @@ export async function api(
   since: string | string[] | undefined,
   recovered: boolean,
   cloud?: Supabase,
+  compact = false,
 ) {
   const path = url.pathname
   // Serialize mutations for the team. Auth, write, history and revision commit together.
@@ -53,6 +54,10 @@ export async function api(
   }
   await c.query("SELECT set_config('inventory.actor',$1,true)", [user.id])
   await c.query('SET LOCAL ROLE inventory_member')
+  if (!post && path.startsWith('/api/history/'))
+    return {
+      data: await historyPage(c, path.slice('/api/history/'.length), url.searchParams.get('from')),
+    }
   if (!post && path.startsWith('/api/photo/')) {
     const id = z.uuid().parse(path.slice('/api/photo/'.length))
     const row = (await c.query('SELECT photo, photo_digest FROM products WHERE id=$1', [id])).rows[0]
@@ -80,10 +85,12 @@ export async function api(
 
   if (typeof since === 'string' && /^\d{1,19}$/.test(since) && BigInt(since) <= BigInt(shop.revision)) {
     if (!post && since === shop.revision) return { data: { user, ...shop } }
-    return { data: { user, ...shop, updates: await snapshot(c, since) } }
+    return { data: { user, ...shop, updates: await snapshot(c, since, compact) } }
   }
   const unchanged = !post && url.searchParams.get('since') === shop.revision
-  return { data: { user, ...shop, items: unchanged ? undefined : await snapshot(c) } }
+  return {
+    data: { user, ...shop, items: unchanged ? undefined : await snapshot(c, undefined, compact) },
+  }
 }
 export function failure(error: unknown) {
   const code = (error as { code?: string }).code

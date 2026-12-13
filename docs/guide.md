@@ -79,6 +79,12 @@ For deliveries and sales, everyone including Staff can use **Add / Ajouter** or 
 2. Review the quantity (one by default), EUR price, total and resulting stock. Confirm the sale. Scanning alone never deducts stock.
 3. After a live scan, the camera restarts when stock remains. Move the previous label out of view before scanning the same code again. A repeated frame cannot confirm a sale. Use **Back / Retour** to finish. After a photo or manual sale, use **Next sale / Vente suivante**. A sold-out item still appears in inventory with **0**.
 
+## Browse product history
+
+Open a product to see up to 50 movements, newest first. Choose **Older movements / Opérations plus anciennes** to continue or **Previous page / Page précédente** to return. You can follow the link between a reversal and its original even when they are on different pages. If the history request fails, use **Retry / Réessayer**. Loading older entries requires a connection.
+
+Stock refreshes include the latest movement and sales totals for each Paris calendar day on which the product had sales. The dashboard covers the entire ledger even when only one page of history is open. Backups still include every movement.
+
 ## Reverse a mistake
 
 1. As Admin or Manager, open the product and find the original row under **History / Historique**. The right-hand column shows the stock balance after each change. Tap a row to see the exact time, price, total or reason. Check the employee and quantity. Select **Reverse sale / Annuler la vente**, **Reverse delivery / Annuler la réception** or **Reverse correction / Annuler la correction**.

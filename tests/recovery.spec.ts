@@ -123,7 +123,7 @@ test('lost reply after commit, reopen and replay without any duplicate sale', as
   page,
   baseURL,
 }) => {
-  await seed(page, baseURL!)
+  const id = await seed(page, baseURL!)
   await sale(page)
   let key = ''
   await page.route('**/api/recovery', (route) => route.abort())
@@ -138,12 +138,24 @@ test('lost reply after commit, reopen and replay without any duplicate sale', as
   const storage = await page.evaluate(() => JSON.stringify(localStorage))
   expect(storage).toContain(key)
   expect(storage).not.toContain('Coffee')
+  // A later delivery pushes the interrupted sale out of the compact inventory.
+  const delivery = await post(page.request, baseURL!, 'stock', {
+    key: randomUUID(),
+    mode: 'receive',
+    quantity: 2,
+    target: { id, cents: 650, expectedCount: 9 },
+  })
+  expect(delivery.status()).toBe(200)
   await page.unroute('**/api/recovery')
   await page.reload()
-  await expect(page.getByRole('status')).toContainText('9 in stock')
+  await expect(page.getByRole('status')).toContainText('11 in stock')
+  await expect(page.getByRole('button', { name: 'Next sale' })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(key)
   expect((await post(page.request, baseURL!, 'commit', { key })).status()).toBe(200)
-  expect((await snapshot(page.request))[0].history).toHaveLength(2)
+  const [item] = await snapshot(page.request)
+  expect(item.history).toHaveLength(3)
+  expect(item.history[1].key).toBe(key)
+  expect(item.count).toBe(11)
 })
 test('interruption before commit survives reopening and simultaneous retries share one ID', async ({
   page,

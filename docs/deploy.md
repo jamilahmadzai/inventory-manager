@@ -9,6 +9,14 @@ Use a new, empty Supabase project in an EU region and a Cloudflare Pages project
 3. Run `node server/cloud-setup.mjs` and execute the generated SQL once in the project's SQL editor. It requires a private bucket and exactly one confirmed user. It assigns that user the app username `admin`. If setup fails, resolve the error and confirm rollback before retrying. Never run this initial installer over a live ledger.
 4. The Admin creates other accounts inside the app. Each gets an internal Auth identifier and uses their own username. The Admin resets staff passwords. Disable users and revoke lost-device sessions in the app. The app checks active membership on every protected request. Sessions last up to 12 hours.
 
+## Upgrade an existing database from migration 006 to 007
+
+For a project already running migrations 001 through 006, use only [007_inventory_reads.sql](../server/007_inventory_reads.sql) for this update. The new installer already includes it for empty projects. The local server applies outstanding migrations automatically.
+
+1. Verify a fresh backup and schedule the update when the team is idle. Index creation can briefly block writes.
+2. Run migration 007 once in a single transaction with the search path set to `public, pg_catalog`. Confirm that `products_changed`, `product_sales` and `pending_expiry` exist and that an inactive account still cannot read stock or history. Resolve any error before releasing the app.
+3. Deploy the matching Pages build. An older client can still request the full inventory. The new client requests compact balances and daily sales, then fetches history in pages of 50. Verify a product with multiple pages and compare its balance and sales with the pre-update records. If the app needs to roll back, the previous build is compatible with the new indexes and policies.
+
 ## Cloudflare Pages
 
 1. Create a [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) Pages project. Configure **production only**. Enable `nodejs_compat` with compatibility date `2026-10-01`. Set Functions to [fail closed](https://developers.cloudflare.com/pages/functions/routing/) when the free allowance is exhausted. Keep preview bindings empty.

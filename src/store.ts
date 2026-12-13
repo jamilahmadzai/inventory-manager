@@ -1,4 +1,4 @@
-import { InventoryError, type Product, type Member, type Language } from './inventory.ts'
+import { InventoryError, type Product, type Movement, type Member, type Language } from './inventory.ts'
 
 export type Snapshot = { user: Member; name: string; revision: string; items?: Product[] }
 
@@ -31,6 +31,7 @@ export async function api<T = unknown>(path: string, body?: unknown, revision?: 
   let response: Response
   try {
     const headers = new Headers()
+    headers.set('X-Inventory-View', 'compact')
     if (revision) headers.set('X-Inventory-Revision', revision)
     if (expectedMember) headers.set('X-Expected-Member', expectedMember)
     if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -63,6 +64,17 @@ export async function signOut() {
   window.dispatchEvent(new Event('signed-out'))
 }
 
+export function validMovement(m: Movement) {
+  return (
+    typeof m?.key === 'string' &&
+    Number.isSafeInteger(m.at) &&
+    Number.isSafeInteger(m.delta) &&
+    Number.isSafeInteger(m.balance) &&
+    Number.isSafeInteger(m.cents) &&
+    (m.reversedBy === undefined || typeof m.reversedBy === 'string')
+  )
+}
+
 function validProduct(p: Product) {
   return (
     typeof p?.id === 'string' &&
@@ -77,13 +89,19 @@ function validProduct(p: Product) {
     Array.isArray(p.history) &&
     p.history.length > 0 &&
     p.history[0]?.balance === p.count &&
-    p.history.every(
-      (m) =>
-        typeof m?.key === 'string' &&
-        Number.isSafeInteger(m.at) &&
-        Number.isSafeInteger(m.delta) &&
-        Number.isSafeInteger(m.balance) &&
-        Number.isSafeInteger(m.cents),
+    p.history.every(validMovement) &&
+    Array.isArray(p.salesDays) &&
+    p.salesDays.every(
+      (d) =>
+        typeof d?.day === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(d.day) &&
+        Number.isFinite(Date.parse(d.day)) &&
+        Number.isSafeInteger(d.sales) &&
+        d.sales > 0 &&
+        typeof d.units === 'string' &&
+        /^\d+$/.test(d.units) &&
+        typeof d.cents === 'string' &&
+        /^\d+$/.test(d.cents),
     )
   )
 }

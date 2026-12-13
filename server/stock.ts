@@ -79,17 +79,41 @@ const adjust = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('reverse'), original: z.uuid(), reason: reasonText }),
 ])
 
-export async function snapshot(c: PoolClient, since = '-1'): Promise<Product[]> {
+const movement = `jsonb_strip_nulls(jsonb_build_object(
+      'key',m.request_id,'reverses',m.reverses,'at',floor(extract(epoch from m.recorded)*1000),
+      'actor',a.name,'kind',m.kind,'delta',m.delta,'balance',m.balance,'cents',m.cents,
+      'totalCents',m.total_cents,'oldPrice',m.old_price,'reason',m.reason))`
+
+// Keep older clients on the full ledger until their next reload. The mobile app
+// needs one confirmed balance and exact Paris-day totals, not every past receipt.
+export async function snapshot(c: PoolClient, since = '-1', compact = false): Promise<Product[]> {
+  const projection = compact
+    ? `
+    CROSS JOIN LATERAL (
+      SELECT m.seq, jsonb_build_array(${movement}) AS history
+      FROM movements m JOIN members a ON a.id=m.member_id
+      WHERE m.product_id=p.id ORDER BY m.seq DESC LIMIT 1
+    ) latest
+    CROSS JOIN LATERAL (
+      SELECT coalesce(jsonb_agg(d ORDER BY d.day), '[]') AS days FROM (
+        SELECT (s.recorded AT TIME ZONE 'Europe/Paris')::date AS day, count(*) AS sales,
+          sum(-s.delta)::text AS units, sum(s.total_cents)::text AS cents
+        FROM movements s WHERE s.product_id=p.id AND s.kind='sell'
+        AND NOT EXISTS (SELECT FROM movements r WHERE r.reverses=s.request_id)
+        GROUP BY 1
+      ) d
+    ) report`
+    : `
+    CROSS JOIN LATERAL (
+      SELECT max(m.seq) AS seq, jsonb_agg(${movement} ORDER BY m.seq DESC) AS history
+      FROM movements m JOIN members a ON a.id=m.member_id WHERE m.product_id=p.id
+    ) latest`
   const { rows } = await c.query(
     `
     SELECT p.id,p.details,p.count,p.cents,(p.photo IS NOT NULL OR p.photo_digest IS NOT NULL) AS image,
-    jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-      'key',m.request_id,'reverses',m.reverses,'at',floor(extract(epoch from m.recorded)*1000),
-      'actor',a.name,'kind',m.kind,'delta',m.delta,'balance',m.balance,'cents',m.cents,
-      'totalCents',m.total_cents,'oldPrice',m.old_price,'reason',m.reason)) ORDER BY m.seq DESC) AS history
-    FROM products p JOIN movements m ON p.id=m.product_id JOIN members a ON a.id=m.member_id
-    WHERE p.changed_revision > $1
-    GROUP BY p.id ORDER BY p.changed_revision DESC, max(m.seq) DESC`,
+      latest.history ${compact ? ',report.days' : ''}
+    FROM products p ${projection}
+    WHERE p.changed_revision > $1 ORDER BY p.changed_revision DESC, latest.seq DESC`,
     [since],
   )
   return rows.map((p) => ({
@@ -98,8 +122,33 @@ export async function snapshot(c: PoolClient, since = '-1'): Promise<Product[]> 
     count: Number(p.count),
     cents: Number(p.cents),
     history: p.history,
+    salesDays: p.days,
     photo: p.image ? '/api/photo/' + p.id + '?v=' + (p.details.referenceVersion ?? 0) : undefined,
   }))
+}
+
+// Inclusive request IDs allow direct jumps between an original and its reversal.
+// The extra row is the next page's cursor. New writes never shift an older page.
+export async function historyPage(c: PoolClient, product: string, from: string | null) {
+  const id = z.uuid().parse(product)
+  const cursor = z.uuid().nullable().parse(from)
+  const { rows } = await c.query(
+    `
+    SELECT ${movement} AS event,
+      (SELECT request_id FROM movements WHERE reverses=m.request_id) AS reversed_by
+    FROM movements m JOIN members a ON a.id=m.member_id
+    WHERE m.product_id=$1
+      ${cursor ? 'AND m.seq <= (SELECT seq FROM movements WHERE product_id=$1 AND request_id=$2)' : ''}
+    ORDER BY m.seq DESC LIMIT 51`,
+    cursor ? [id, cursor] : [id],
+  )
+  if (!rows.length) throw new InventoryError('invalid')
+  return {
+    history: rows
+      .slice(0, 50)
+      .map((r) => (r.reversed_by ? { ...r.event, reversedBy: r.reversed_by } : r.event)),
+    next: rows[50]?.event.key,
+  }
 }
 
 function bytes(url?: string) {
@@ -117,9 +166,12 @@ function authorize(user: Member, command: Command) {
 export async function prepare(c: PoolClient, user: Member, body: unknown) {
   const command = commandSchema.parse(body)
   authorize(user, command)
-  await c.query("DELETE FROM pending_changes WHERE created_at < now() - interval '24 hours'")
-  if ((await c.query('SELECT 1 FROM movements WHERE request_id=$1', [command.key])).rowCount)
-    throw new InventoryError('changed')
+  const used = await c.query(
+    `WITH expired AS (DELETE FROM pending_changes WHERE created_at < now() - interval '24 hours')
+     SELECT 1 FROM movements WHERE request_id=$1`,
+    [command.key],
+  )
+  if (used.rowCount) throw new InventoryError('changed')
   await c.query('INSERT INTO pending_changes(request_id,member_id,command) VALUES($1,$2,$3)', [
     command.key,
     user.id,
@@ -129,8 +181,12 @@ export async function prepare(c: PoolClient, user: Member, body: unknown) {
 }
 
 async function recorded(c: PoolClient, user: Member, key: string) {
-  return (await c.query('SELECT 1 FROM movements WHERE request_id=$1 AND member_id=$2', [key, user.id]))
-    .rowCount
+  return (
+    await c.query(
+      'SELECT product_id AS id,request_id AS key,kind,reverses FROM movements WHERE request_id=$1 AND member_id=$2',
+      [key, user.id],
+    )
+  ).rows[0]
 }
 async function pending(c: PoolClient, key: string) {
   const row = (
@@ -146,19 +202,29 @@ async function discard(c: PoolClient, key: string) {
 }
 export async function recovery(c: PoolClient, user: Member, body: unknown) {
   const { key, cancel } = keyOnly.extend({ cancel: z.boolean().optional() }).parse(body)
-  if (await recorded(c, user, key)) return { state: 'saved' }
+  const receipt = await recorded(c, user, key)
+  if (receipt) return { state: 'saved', ...receipt }
   if (cancel) await discard(c, key)
   const command = await pending(c, key)
   if (!command) return { state: 'unsaved' }
   // Supply only a short description for review, never the staged image.
-  if ('kind' in command && command.kind === 'reverse')
+  if ('kind' in command && command.kind === 'reverse') {
+    const original = (
+      await c.query('SELECT delta,cents FROM movements WHERE product_id=$1 AND request_id=$2', [
+        command.id,
+        command.original,
+      ])
+    ).rows[0]
     return {
+      delta: original ? Number(original.delta) : undefined,
+      cents: original ? Number(original.cents) : undefined,
       state: 'pending',
       kind: command.kind,
       id: command.id,
       original: command.original,
       reason: command.reason,
     }
+  }
   if ('kind' in command)
     return {
       state: 'pending',
@@ -176,10 +242,17 @@ export async function recovery(c: PoolClient, user: Member, body: unknown) {
 }
 export async function commit(c: PoolClient, user: Member, body: unknown, cloud?: Supabase) {
   const { key } = keyOnly.parse(body)
-  if (await recorded(c, user, key)) return
-  const command = await pending(c, key)
-  if (!command) throw new InventoryError('changed')
-  await discard(c, key)
+  // Claim the caller's reservation in one round trip. A replay has no reservation.
+  const claim = await c.query(
+    `DELETE FROM pending_changes WHERE request_id=$1 AND created_at >= now() - interval '24 hours'
+     RETURNING command`,
+    [key],
+  )
+  if (!claim.rowCount) {
+    if (await recorded(c, user, key)) return
+    throw new InventoryError('changed')
+  }
+  const command = commandSchema.parse(claim.rows[0].command)
   // A definite business rejection retires this prepared request. Network/database
   // errors roll back the entire transaction so the same ID can still be checked.
   await c.query('SAVEPOINT applying_change')
@@ -204,15 +277,33 @@ export async function writeStock(
     if (!data || !cloud) return [data, null, null]
     return [null, await cloud.upload(data), data.length]
   }
-  const items = await snapshot(c)
-  let changedId: string
+  // Ordinary sales and deliveries only need one product. Catalogue-wide uniqueness
+  // checks use names and codes, never historical movements or other photo grids.
+  async function products(id: string | null, catalogue = false): Promise<Product[]> {
+    const { rows } = await c.query(
+      catalogue
+        ? `SELECT id,count,cents,CASE WHEN id=$1 THEN details ELSE details - 'signature' END AS details FROM products`
+        : 'SELECT id,count,cents,details FROM products WHERE id=$1',
+      [id],
+    )
+    return rows.map((p) => ({
+      ...p.details,
+      id: p.id,
+      count: Number(p.count),
+      cents: Number(p.cents),
+      history: [],
+    }))
+  }
+
+  const bump = 'WITH change AS (UPDATE shop SET revision=revision+1 RETURNING revision)'
   if (path === '/api/reference') {
     const edit = reference.parse(body)
-    changedId = edit.id
+    const items = await products(edit.id, edit.name !== undefined || !!edit.linkCode || !!edit.carton)
     const product = updateReference(items, edit, user.role).find((p) => p.id === edit.id)!
     const { id, photo, history, count, cents, ...rest } = product
     await c.query(
-      'UPDATE products SET details=$1,photo=coalesce($2,photo),photo_digest=coalesce($3,photo_digest),photo_bytes=coalesce($4,photo_bytes) WHERE id=$5',
+      `${bump} UPDATE products SET details=$1,photo=coalesce($2,photo),photo_digest=coalesce($3,photo_digest),
+       photo_bytes=coalesce($4,photo_bytes),changed_revision=change.revision FROM change WHERE id=$5`,
       [rest, ...(await photoValues(edit.photo?.photo)), id],
     )
   } else {
@@ -230,7 +321,7 @@ export async function writeStock(
       reverses: string | undefined,
       originalCents: number | undefined
     if ('kind' in command) {
-      const current = items.find((p) => p.id === command.id)
+      const [current] = await products(command.id)
       if (
         !current ||
         current.archived ||
@@ -249,20 +340,28 @@ export async function writeStock(
         kind = 'correction'
         reason = command.reason
         if (command.kind === 'reverse') {
-          const original = current.history.find((m) => m.key === command.original)
-          if (!original || original.reverses || !original.delta) throw new InventoryError('invalid')
-          if (current.history.some((m) => m.reverses === original.key))
-            throw new InventoryError('changed')
-          balance = current.count - original.delta
+          const original = (
+            await c.query(
+              `SELECT m.delta,m.cents,EXISTS(SELECT FROM movements WHERE reverses=m.request_id) AS reversed
+             FROM movements m WHERE m.product_id=$1 AND m.request_id=$2 AND m.reverses IS NULL AND m.delta<>0`,
+              [id, command.original],
+            )
+          ).rows[0]
+          if (!original) throw new InventoryError('invalid')
+          if (original.reversed) throw new InventoryError('changed')
+          balance = current.count - Number(original.delta)
           if (balance < 0) throw new InventoryError('insufficient')
           if (!Number.isSafeInteger(balance)) throw new InventoryError('invalid')
-          reverses = original.key
-          originalCents = original.cents
+          reverses = command.original
+          originalCents = Number(original.cents)
         } else balance = command.value
       }
       delta = balance - current.count
       if (price === current.cents && delta === 0) throw new InventoryError('invalid')
     } else {
+      const target = command.target
+      const items =
+        'create' in target ? await products(null, true) : await products(target.id, !!target.linkCarton)
       const product = apply(items, command, Date.now())[0]
       id = product.id
       kind = command.mode
@@ -272,7 +371,8 @@ export async function writeStock(
       if ('create' in command.target) {
         const { photo, cents, ...rest } = command.target.create
         await c.query(
-          'INSERT INTO products(id,details,count,cents,photo,photo_digest,photo_bytes) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          `${bump} INSERT INTO products(id,details,count,cents,photo,photo_digest,photo_bytes,changed_revision)
+           SELECT $1,$2,$3,$4,$5,$6,$7,revision FROM change`,
           [id, rest, balance, cents, ...(await photoValues(photo))],
         )
       } else if (command.target.linkCarton) {
@@ -283,9 +383,12 @@ export async function writeStock(
       }
     }
     if (!('target' in command && 'create' in command.target)) {
-      await c.query('UPDATE products SET count=$1,cents=$2 WHERE id=$3', [balance, price, id])
+      await c.query(
+        `${bump} UPDATE products SET count=$1,cents=$2,changed_revision=change.revision
+        FROM change WHERE id=$3`,
+        [balance, price, id],
+      )
     }
-    changedId = id
     await c.query(
       `INSERT INTO movements(request_id,fingerprint,product_id,member_id,kind,delta,balance,cents,old_price,reason,reverses)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -304,9 +407,4 @@ export async function writeStock(
       ],
     )
   }
-  await c.query(
-    `WITH change AS (UPDATE shop SET revision=revision+1 RETURNING revision)
-    UPDATE products SET changed_revision=change.revision FROM change WHERE id=$1`,
-    [changedId],
-  )
 }

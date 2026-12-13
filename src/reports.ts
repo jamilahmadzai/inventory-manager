@@ -36,6 +36,17 @@ export function summarize(items: Product[]) {
       stock.units += BigInt(item.count)
       stock.cents += BigInt(item.count) * BigInt(item.cents)
     }
+    if (item.salesDays) {
+      for (const row of item.salesDays) {
+        const day = Date.parse(row.day + 'T00:00:00Z')
+        const totals = days.get(day) ?? emptySales()
+        totals.sales += row.sales
+        totals.units += BigInt(row.units)
+        totals.cents += BigInt(row.cents)
+        days.set(day, totals)
+      }
+      continue
+    }
     // A reversal cancels the sale on its original day, even if recorded later.
     const reversed = new Set(item.history.map((m) => m.reverses).filter(Boolean))
     for (const m of item.history) {

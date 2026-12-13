@@ -57,6 +57,7 @@ export type Adjustment = { key: string; id: string; count: number; cents: number
 export type Movement = {
   kind?: Mode | 'price' | 'correction'
   reverses?: string
+  reversedBy?: string
   actor?: string
   totalCents?: number
   oldPrice?: number
@@ -71,6 +72,7 @@ export type Product = Details & {
   id: string
   count: number
   history: Movement[]
+  salesDays?: { day: string; sales: number; units: string; cents: string }[]
   referenceVersion?: number
   archived?: boolean
   sharedCodes?: string[]

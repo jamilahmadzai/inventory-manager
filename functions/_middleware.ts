@@ -139,7 +139,18 @@ export async function onRequest({ request, env, next }: Context) {
       if (current) return current
     }
     const result = await transaction(db, (c) =>
-      api(c, url, post, token, body, expected, revision, false, cloud),
+      api(
+        c,
+        url,
+        post,
+        token,
+        body,
+        expected,
+        revision,
+        false,
+        cloud,
+        request.headers.get('X-Inventory-View') === 'compact',
+      ),
     )
     if (result.image)
       return new Response(new Uint8Array(result.image), {

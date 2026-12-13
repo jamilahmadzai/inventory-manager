@@ -85,6 +85,8 @@ export async function server(db: Pool, port = 0, recovered = false) {
           req.headers['x-expected-member'],
           req.headers['x-inventory-revision'],
           recovered,
+          undefined,
+          req.headers['x-inventory-view'] === 'compact',
         )
       })
       if (result.cookie !== undefined)

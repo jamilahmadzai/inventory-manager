@@ -1,5 +1,6 @@
 import { Feedback } from './Feedback.tsx'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api, validMovement } from './store.ts'
 import { ChevronDown, Undo2 } from 'lucide-react'
 import { money, type Adjustment, type Movement, type Product } from './inventory.ts'
 import type { Text, UI } from './shared.tsx'
@@ -24,6 +25,19 @@ function when(m: Movement, lang: string, precise = true) {
     timeStyle: precise ? 'medium' : 'short',
   })
 }
+type Page = { history: Movement[]; next?: string }
+export async function loadHistory(product: string, cursor: string) {
+  const data = await api<Page>('history/' + product + '?from=' + encodeURIComponent(cursor))
+  if (
+    !Array.isArray(data.history) ||
+    data.history[0]?.key !== cursor ||
+    !data.history.every(validMovement) ||
+    (data.next !== undefined && typeof data.next !== 'string')
+  )
+    throw Error('history')
+  return data
+}
+
 export function History({
   item,
   reverse,
@@ -36,11 +50,41 @@ export function History({
   disabled: boolean
 }) {
   const [expanded, setExpanded] = useState<string>()
-  const movements = new Map(item.history.map((m) => [m.key, m]))
-  const reversed = new Map(item.history.filter((m) => m.reverses).map((m) => [m.reverses, m]))
+  const first = item.history[0].key
+  const [page, setPage] = useState<Page>({ history: item.history })
+  const [trail, setTrail] = useState<string[]>([first])
+  const [busy, setBusy] = useState(first !== item.id)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const cursor = trail[trail.length - 1]
+  useEffect(() => {
+    if (first === item.id) return
+    let active = true
+    setBusy(true)
+    setFailed(false)
+    loadHistory(item.id, cursor)
+      .then((data) => {
+        if (!active) return
+        setPage(data)
+        if (cursor !== first || page.history[0].key !== first) focusRow(cursor)
+      })
+      .catch(() => {
+        if (active) setFailed(true)
+      })
+      .finally(() => {
+        if (active) setBusy(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [cursor, first, item.id, attempt])
   const balance = t('Stock après', 'Balance after')
   function reveal(key: string) {
     setExpanded(key)
+    if (page.history.some((m) => m.key === key)) focusRow(key)
+    else setTrail([...trail, key])
+  }
+  function focusRow(key: string) {
     requestAnimationFrame(() => {
       const row = document.getElementById('event-' + key)
       row?.focus({ preventScroll: true })
@@ -48,13 +92,34 @@ export function History({
     })
   }
   return (
-    <section className="ledger">
+    <section className="ledger" aria-busy={busy}>
       <div className="between">
         <h3>{t('Historique', 'History')}</h3>
         <small>{balance}</small>
       </div>
-      {item.history.map((m) => {
-        const linked = m.reverses ? movements.get(m.reverses) : reversed.get(m.key)
+      {trail.length > 1 && (
+        <button
+          className="link"
+          disabled={busy}
+          onClick={() => {
+            setExpanded(undefined)
+            setTrail(trail.slice(0, -1))
+          }}
+        >
+          {t('Page précédente', 'Previous page')}
+        </button>
+      )}
+      {busy && <small>{t('Chargement…', 'Loading…')}</small>}
+      {failed && (
+        <>
+          <Feedback>{t('Historique indisponible.', 'History unavailable.')}</Feedback>
+          <button className="link" onClick={() => setAttempt(attempt + 1)}>
+            {t('Réessayer', 'Retry')}
+          </button>
+        </>
+      )}
+      {page.history.map((m) => {
+        const linked = m.reverses ?? m.reversedBy
         const open = expanded === m.key
         return (
           <div key={m.key} id={'event-' + m.key} tabIndex={-1} className="movement">
@@ -97,7 +162,7 @@ export function History({
                     </small>
                   )}
                   {linked ? (
-                    <button className="history-link" onClick={() => reveal(linked.key)}>
+                    <button className="history-link" disabled={busy} onClick={() => reveal(linked)}>
                       {m.reverses
                         ? t('Voir l’opération initiale', 'View original')
                         : t('Annulé · Voir le détail', 'Reversed · View details')}
@@ -118,6 +183,18 @@ export function History({
           </div>
         )
       })}
+      {page.next && !failed && (
+        <button
+          className="link"
+          disabled={busy}
+          onClick={() => {
+            setExpanded(undefined)
+            setTrail([...trail, page.next!])
+          }}
+        >
+          {t('Opérations plus anciennes', 'Older movements')}
+        </button>
+      )}
     </section>
   )
 }
@@ -140,7 +217,7 @@ export function Reverse({
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const after = item.count - event.delta
-  const reversed = item.history.some((m) => m.reverses === event.key)
+  const reversed = !!event.reversedBy || item.history.some((m) => m.reverses === event.key)
   const blocked = reversed || after < 0 || !Number.isSafeInteger(after)
   const valid = !offline && !blocked && !!reason.trim() && !saving
   return (

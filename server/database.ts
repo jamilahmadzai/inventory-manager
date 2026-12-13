@@ -65,6 +65,7 @@ export async function migrate(db: Pool) {
       '004_backups.sql',
       '005_product_sync.sql',
       '006_storage.sql',
+      '007_inventory_reads.sql',
     ]) {
       if (!(await c.query('SELECT 1 FROM migrations WHERE name=$1', [name])).rowCount) {
         await c.query(readFileSync(resolve('server', name), 'utf8'))

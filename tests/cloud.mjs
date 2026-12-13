@@ -15,6 +15,7 @@ const env = { APP_ORIGIN: origin }
 const get = (url) => onRequest({ request: new Request(origin + url), env })
 for (const path of [
   '/api/inventory',
+  '/api/history/' + randomUUID(),
   '/manifest.webmanifest',
   '/api/backup',
   '/api/team',
@@ -109,6 +110,7 @@ try {
         undefined,
         false,
         cloud,
+        true,
       ),
     )
   await assert.rejects(ask('setup', '', { name: 'admin', password: pass }), /forbidden/)
@@ -148,13 +150,21 @@ try {
   assert.equal(files.size, 1)
   assert.deepEqual((await ask('photo/' + item.id, admin)).image, raw)
   assert.equal((await ask('backup', admin, { action: 'create' })).data.products[0].size, raw.length)
+  const sale = randomUUID()
   await ask('stock', token, {
     mode: 'sell',
     quantity: 1,
-    key: randomUUID(),
+    key: sale,
     target: { id: item.id, cents: 250, expectedCount: 10 },
   })
-  assert.equal((await ask('inventory', admin)).data.items[0].count, 9)
+  await db.query("UPDATE movements SET recorded='2026-03-29T22:00:00Z' WHERE request_id=$1", [sale])
+  const product = (await ask('inventory', admin)).data.items[0]
+  assert.equal(product.count, 9)
+  assert.equal(product.history.length, 1)
+  assert.deepEqual(product.salesDays, [{ day: '2026-03-30', sales: 1, units: '1', cents: '250' }])
+  const history = 'history/' + item.id
+  assert.equal((await ask(history, token)).data.history.length, 2)
+  await assert.rejects(ask(history + '?from=' + randomUUID(), token), /invalid/)
   await assert.rejects(ask('reference', token, { id: item.id, version: 0, archived: true }), /forbidden/)
   await assert.rejects(
     ask('reference', token, { id: item.id, version: 0, category: 'Care' }),
@@ -175,6 +185,20 @@ try {
   assert.equal(archived.count, 9)
   assert.deepEqual((await ask('photo/' + item.id, admin)).image, raw)
   await ask('reference', admin, { id: item.id, version: 2, archived: false })
+  await ask('adjust', admin, {
+    kind: 'reverse',
+    original: sale,
+    id: item.id,
+    key: randomUUID(),
+    reason: 'Correction',
+    count: 9,
+    cents: 250,
+  })
+  assert.deepEqual((await ask('inventory', token)).data.items[0].salesDays, [])
+  assert.equal(
+    (await ask(history + '?from=' + sale, token)).data.history[0].reversedBy,
+    (await ask(history, token)).data.history[0].key,
+  )
   await ask('team', admin, {
     action: 'active',
     id: team.find((m) => m.role === 'staff').id,
@@ -182,6 +206,7 @@ try {
   })
   assert.equal((await latest()).status, 401)
   assert.equal((await ask('photo/' + item.id, token)).status, 401)
+  assert.equal((await ask(history, token)).status, 401)
   console.log(
     'Passed hosted access, installer, membership, photo, backup, receipt, sale and revocation checks with simulated providers.',
   )

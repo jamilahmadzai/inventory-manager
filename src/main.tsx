@@ -21,12 +21,12 @@ import { Team, roleLabel } from './Team.tsx'
 import { Amend, type BulkMode } from './Amend.tsx'
 import { Identify } from './Identify.tsx'
 import { Reference } from './Reference.tsx'
-import { History, Reverse, reverseLabel } from './History.tsx'
+import { History, loadHistory, Reverse, reverseLabel } from './History.tsx'
 import { Entry } from './Entry.tsx'
 import { Dashboard } from './Dashboard.tsx'
 import { Catalogue } from './Catalogue.tsx'
 import { Photo, type Selection, type Text } from './shared.tsx'
-import { Recovery, unfinished, remember, forget } from './Recovery.tsx'
+import { Recovery, unfinished, remember, forget, type Receipt } from './Recovery.tsx'
 import './styles.css'
 
 type Screen =
@@ -228,8 +228,11 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       window.removeEventListener('beforeunload', unload)
     }
   }, [screen, saving, lang, pending])
-  function confirmed(data: Snapshot, key: string, saved = true) {
-    const item = data.items?.find((p) => p.history.some((m) => m.key === key))
+  function confirmed(data: Snapshot, key: string, saved = true, receipt?: Receipt) {
+    // Recovery can confirm an earlier save after another member changed the same product.
+    const item = data.items?.find((p) =>
+      receipt ? receipt.key === key && p.id === receipt.id : p.history[0].key === key,
+    )
     if (saved && !item) throw new InventoryError('offline')
     refresh(data)
     setArchived(false)
@@ -237,7 +240,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     setQuery('')
     forget(user.id, key)
     if (pending) setPending(unfinished(user.id))
-    const event = item?.history.find((m) => m.key === key)
+    const event = receipt ?? item?.history[0]
     if (item && (event?.kind === 'price' || event?.kind === 'correction'))
       go({ page: 'details', item, updated: true, reversed: !!event.reverses })
     else {
@@ -296,8 +299,12 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             )
               setScreen({ ...screen, selection: { ...screen.selection, item: current } })
             else if (screen.page === 'entry') throw new InventoryError('reference')
-            if (screen.page === 'amend' || screen.page === 'reverse')
-              setScreen({ ...screen, item: current })
+            if (screen.page === 'amend') setScreen({ ...screen, item: current })
+            if (screen.page === 'reverse') {
+              // The original may already have been reversed several changes ago.
+              const original = await loadHistory(current.id, screen.event.key)
+              setScreen({ ...screen, item: current, event: original.history[0] })
+            }
           }
         }
         throw e
@@ -393,7 +400,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           refresh={() => retry.current()}
           items={items}
           {...ui}
-          finish={(data, saved) => confirmed(data, pending, saved)}
+          finish={(data, saved, receipt) => confirmed(data, pending, saved, receipt)}
         />
       </main>
     )
@@ -723,7 +730,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           )}
           <History
             {...ui}
-            key={screen.item.id}
+            key={screen.item.history[0].key}
             item={screen.item}
             disabled={failed || saving}
             reverse={

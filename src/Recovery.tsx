@@ -30,10 +30,12 @@ export function unfinished(user: string) {
     return null // Storage unavailable. Do not start a second request.
   }
 }
+export type Receipt = { id: string; key: string; kind: string; reverses?: string | null }
 type Result =
-  | { state: 'saved' | 'unsaved' }
+  | { state: 'unsaved' }
+  | ({ state: 'saved' } & Receipt)
   | ({ state: 'pending'; id?: string; name?: string } & (
-      | { kind: 'reverse'; original: string; reason: string }
+      | { kind: 'reverse'; original: string; reason: string; delta?: number; cents?: number }
       | { kind: 'price' | 'correction'; value: number; count: number }
       | { kind: 'sell' | 'receive'; quantity: number; cents: number }
     ))
@@ -50,7 +52,7 @@ export function Recovery({
   unavailable: boolean
   refresh: () => void
   items: Product[]
-  finish: (result: Snapshot, saved: boolean) => void
+  finish: (result: Snapshot, saved: boolean, receipt?: Receipt) => void
 }) {
   const [result, setResult] = useState<Result>()
   const [busy, setBusy] = useState(true)
@@ -68,13 +70,18 @@ export function Recovery({
       }
       if (action === 'retry') {
         const data = await sync(undefined, 'commit', { key: request })
-        setResult({ state: 'saved' })
         finish(data, true)
         return
       }
       const status = await api<Result>('recovery', { key: request, cancel: action === 'cancel' })
       if (status.state === 'saved') {
-        finish(await sync(), true)
+        if (
+          status.key !== request ||
+          !status.id ||
+          !['sell', 'receive', 'price', 'correction'].includes(status.kind)
+        )
+          throw Error('unconfirmed')
+        finish(await sync(), true, status)
       } else if (status.state === 'unsaved') {
         setResult(status)
       } else if (
@@ -125,7 +132,9 @@ export function Recovery({
   const pending = result?.state === 'pending' ? result : undefined
   const item = items.find((p) => p.id === pending?.id)
   const original =
-    pending?.kind === 'reverse' ? item?.history.find((m) => m.key === pending.original) : undefined
+    pending?.kind === 'reverse' && pending.delta !== undefined && pending.cents !== undefined
+      ? { delta: pending.delta, cents: pending.cents }
+      : undefined
   return (
     <section aria-busy={busy}>
       {busy && <p role="status">{t('Vérification en cours…', 'Checking whether this was saved…')}</p>}
