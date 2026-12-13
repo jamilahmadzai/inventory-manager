@@ -1,3 +1,4 @@
+import type { Supabase } from './supabase.ts'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { z } from 'zod'
@@ -26,24 +27,30 @@ const adminAction = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('reset'), id: z.uuid(), password }),
   z.strictObject({ action: z.literal('signout'), id: z.uuid() }),
 ])
-const derive = promisify(scrypt)
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 
 export async function passwordHash(secret: string) {
   const salt = randomBytes(16).toString('hex')
-  return salt + '.' + ((await derive(secret, salt, 64)) as Buffer).toString('hex')
+  return salt + '.' + ((await promisify(scrypt)(secret, salt, 64)) as Buffer).toString('hex')
 }
 async function matches(secret: string, stored: string) {
   const [salt, digest] = stored.split('.')
-  const computed = (await derive(secret, salt, 64)) as Buffer
+  const computed = (await promisify(scrypt)(secret, salt, 64)) as Buffer
   return timingSafeEqual(computed, Buffer.from(digest, 'hex'))
 }
 export async function provisioned(c: PoolClient) {
   return (await c.query('SELECT 1 FROM members LIMIT 1')).rowCount !== 0
 }
-export async function login(c: PoolClient, body: unknown, bootstrap: boolean, prior: string) {
+export async function login(
+  c: PoolClient,
+  body: unknown,
+  bootstrap: boolean,
+  prior: string,
+  cloud?: Supabase,
+) {
   const { name, password } = credentials.parse(body)
   if (bootstrap) {
+    if (cloud) throw new InventoryError('forbidden')
     await c.query('LOCK TABLE members IN SHARE ROW EXCLUSIVE MODE')
     if (await provisioned(c)) throw new InventoryError('forbidden')
     await c.query("INSERT INTO members(name,password_hash,role) VALUES($1,$2,'admin')", [
@@ -52,9 +59,16 @@ export async function login(c: PoolClient, body: unknown, bootstrap: boolean, pr
     ])
   }
   const user = (
-    await c.query('SELECT id,password_hash FROM members WHERE name=$1 AND active FOR SHARE', [name])
+    await c.query(
+      cloud
+        ? 'SELECT m.id,u.email FROM members m JOIN auth.users u ON u.id=m.id WHERE m.name=$1 AND m.active FOR SHARE OF m'
+        : 'SELECT id,password_hash FROM members WHERE name=$1 AND active FOR SHARE',
+      [name],
+    )
   ).rows[0]
-  if (!user || !(await matches(password, user.password_hash))) throw new InventoryError('login')
+  if (!user) throw new InventoryError('login')
+  if (cloud) await cloud.verify(user.id, user.email, password)
+  else if (!(await matches(password, user.password_hash))) throw new InventoryError('login')
   const token = randomBytes(32).toString('hex')
   await c.query('DELETE FROM sessions WHERE expires<=now() OR digest=$1', [hash(prior)])
   await c.query('INSERT INTO sessions(digest,member_id) VALUES($1,$2)', [hash(token), user.id])
@@ -76,16 +90,26 @@ export function requireAdmin(member: Member) {
   if (member.role !== 'admin') throw new InventoryError('forbidden')
 }
 
-export async function team(c: PoolClient, member: Member, body?: unknown) {
+export async function team(c: PoolClient, member: Member, body?: unknown, cloud?: Supabase) {
   requireAdmin(member)
   if (body !== undefined) {
     const command = adminAction.parse(body)
     if (command.action === 'add') {
-      await c.query('INSERT INTO members(name,password_hash,role) VALUES($1,$2,$3)', [
-        command.name,
-        await passwordHash(command.password),
-        command.role,
-      ])
+      if (cloud) {
+        if ((await c.query('SELECT 1 FROM members WHERE name=$1', [command.name])).rowCount)
+          throw new InventoryError('duplicate')
+        const id = await cloud.create(command.password)
+        await c.query('INSERT INTO members(id,name,role) VALUES($1,$2,$3)', [
+          id,
+          command.name,
+          command.role,
+        ])
+      } else
+        await c.query('INSERT INTO members(name,password_hash,role) VALUES($1,$2,$3)', [
+          command.name,
+          await passwordHash(command.password),
+          command.role,
+        ])
     } else {
       const { id, action } = command
       const found = await c.query("SELECT id FROM members WHERE id=$1 AND role<>'admin' FOR UPDATE", [
@@ -95,7 +119,8 @@ export async function team(c: PoolClient, member: Member, body?: unknown) {
       if (action === 'role') await c.query('UPDATE members SET role=$1 WHERE id=$2', [command.role, id])
       if (action === 'active')
         await c.query('UPDATE members SET active=$1 WHERE id=$2', [command.active, id])
-      if (action === 'reset')
+      if (action === 'reset' && cloud) await cloud.password(id, command.password)
+      else if (action === 'reset')
         await c.query('UPDATE members SET password_hash=$1 WHERE id=$2', [
           await passwordHash(command.password),
           id,
@@ -106,11 +131,26 @@ export async function team(c: PoolClient, member: Member, body?: unknown) {
   return (await c.query('SELECT id,name,role,active FROM members ORDER BY role,name')).rows
 }
 
-export async function changePassword(c: PoolClient, member: Member, body: unknown, token: string) {
+export async function changePassword(
+  c: PoolClient,
+  member: Member,
+  body: unknown,
+  token: string,
+  cloud?: Supabase,
+) {
   const { current, next } = z.strictObject({ current: password, next: password }).parse(body)
-  const stored = (await c.query('SELECT password_hash FROM members WHERE id=$1', [member.id])).rows[0]
-    .password_hash
-  if (!(await matches(current, stored))) throw new InventoryError('login')
-  await c.query('UPDATE members SET password_hash=$1 WHERE id=$2', [await passwordHash(next), member.id])
+  if (cloud) {
+    const user = (await c.query('SELECT email FROM auth.users WHERE id=$1', [member.id])).rows[0]
+    await cloud.verify(member.id, user.email, current)
+    await cloud.password(member.id, next)
+  } else {
+    const stored = (await c.query('SELECT password_hash FROM members WHERE id=$1', [member.id])).rows[0]
+      .password_hash
+    if (!(await matches(current, stored))) throw new InventoryError('login')
+    await c.query('UPDATE members SET password_hash=$1 WHERE id=$2', [
+      await passwordHash(next),
+      member.id,
+    ])
+  }
   await c.query('DELETE FROM sessions WHERE member_id=$1 AND digest<>$2', [member.id, hash(token)])
 }

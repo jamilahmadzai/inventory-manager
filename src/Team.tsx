@@ -267,13 +267,6 @@ export function Team({
         </details>
       </fieldset>
       <Install {...installation} t={t} />
-      <h3>{t('Essai local', 'Local trial')}</h3>
-      <p>
-        {t(
-          'Stock partagé entre les sessions de cet ordinateur. Utilisez uniquement des produits fictifs.',
-          'Stock is shared between sessions on this computer. Use sample products only.',
-        )}
-      </p>
     </section>
   )
 }

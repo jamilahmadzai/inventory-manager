@@ -10,7 +10,7 @@ type Auth = { user?: Member; setup: boolean; recovered?: boolean }
 function Access() {
   const [session, setSession] = useState<Auth>()
   const [lang, setLang] = useState<Language>(() =>
-    localStorage.getItem('trial-language') === 'en' ? 'en' : 'fr',
+    localStorage.getItem('inventory-language') === 'en' ? 'en' : 'fr',
   )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -30,7 +30,7 @@ function Access() {
       bindAccount()
       setSession((previous) => ({ setup: false, recovered: previous?.recovered }))
       setError('')
-      setLang(localStorage.getItem('trial-language') === 'en' ? 'en' : 'fr')
+      setLang(localStorage.getItem('inventory-language') === 'en' ? 'en' : 'fr')
     }
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) {
@@ -47,9 +47,9 @@ function Access() {
   }, [])
   useEffect(() => {
     document.documentElement.lang = lang
-    localStorage.setItem('trial-language', lang)
+    localStorage.setItem('inventory-language', lang)
   }, [lang])
-  const setup = session?.setup
+  const setup = import.meta.env.MODE !== 'cloud' && session?.setup
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -74,9 +74,9 @@ function Access() {
   return (
     <main className="access">
       <header>
-        <span className="trial-label">
-          {session?.recovered ? t('Copie restaurée', 'Recovered copy') : t('Essai local', 'Local trial')}
-        </span>
+        {session?.recovered && (
+          <span className="recovered-label">{t('Copie restaurée', 'Recovered copy')}</span>
+        )}
         <button
           className="lang"
           aria-label={t('Switch to English', 'Passer en français')}
@@ -93,10 +93,7 @@ function Access() {
         {session && (
           <p>
             {setup
-              ? t(
-                  'Première ouverture. Créez le compte Administrateur pour cette démo locale.',
-                  'First visit. Create the Admin account for this local demo.',
-                )
+              ? t('Créez le compte Administrateur.', 'Create the Admin account.')
               : t('Connectez-vous avec votre compte d’équipe.', 'Sign in with your team account.')}
           </p>
         )}
@@ -127,8 +124,8 @@ function Access() {
             {setup && (
               <small>
                 {t(
-                  '10 caractères minimum. Utilisez un mot de passe réservé au test.',
-                  'At least 10 characters. Use a password only for this trial.',
+                  'Utilisez un mot de passe unique de 10 caractères minimum.',
+                  'Use a unique password with at least 10 characters.',
                 )}
               </small>
             )}
@@ -156,9 +153,6 @@ function Access() {
             <p>{t('Chargement…', 'Loading…')}</p>
           ))}
       </div>
-      <small>
-        {t('Données de test uniquement · Sur cet ordinateur', 'Test data only · On this computer')}
-      </small>
     </main>
   )
 }

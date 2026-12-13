@@ -12,7 +12,7 @@ export async function catalog(c: PoolClient): Promise<Catalog> {
   const members = (await c.query('SELECT id,name,role,active FROM members ORDER BY id')).rows
   const products = (
     await c.query(`SELECT id,details,count,cents,
-    encode(sha256(photo),'hex') AS digest,coalesce(octet_length(photo),0) AS size
+    coalesce(photo_digest,encode(sha256(photo),'hex')) AS digest,coalesce(photo_bytes,octet_length(photo),0) AS size
     FROM products ORDER BY id`)
   ).rows
   const movements = (

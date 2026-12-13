@@ -16,6 +16,8 @@ test-results/
 *.sql.gz
 *.sqlite*
 .env*
+.dev.vars*
+.wrangler/
 *.key
 *.pem
 .npmrc

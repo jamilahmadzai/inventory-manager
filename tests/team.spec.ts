@@ -1,4 +1,4 @@
-import { trial as test, expect, post, user } from './local.ts'
+import { trial as test, expect, post, user, uploadPhoto } from './local.ts'
 import type { Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { readdirSync } from 'node:fs'
@@ -60,8 +60,8 @@ test('Staff sale updates Admin, Manager and Staff, with restricted changes and a
     await signIn(staff, operator)
     await signIn(supervisor, manager)
     await expect(staff.getByText(/Test Market/)).toBeVisible()
-    await click(staff, 'Try a sample product')
-    await click(staff, 'Oil 500 ml')
+    await click(staff, 'Add')
+    await uploadPhoto(staff)
     await staff.getByLabel('Product name').fill('Oliva 500 ml')
     await staff.getByLabel('Units received').fill('120')
     await staff.getByLabel('Unit price (€)').fill('6.50')
@@ -125,8 +125,7 @@ test('private inventory, photos, protected files, active roles and session revoc
     await page.goto('/')
     await click(page, /Sample/)
     await click(page, 'Photo et code')
-    await page.locator('summary').click()
-    await click(page, 'Huile 500 ml')
+    await uploadPhoto(page)
     await click(page, 'Enregistrer')
     await expect(page.getByText('Fiche mise à jour')).toBeVisible()
     const photo = await page.locator('.hero img').getAttribute('src')

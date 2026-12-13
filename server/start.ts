@@ -1,10 +1,19 @@
 import { database, migrate, pool } from './database.ts'
 import { server } from './app.ts'
-if (process.env.NODE_ENV === 'production') throw new Error('Local trial only')
+if (process.env.NODE_ENV === 'production') throw new Error('This command runs locally only')
 const restored = process.argv[2] === '--recovered'
-const name = restored ? process.argv[3] : undefined
+const name = restored ? process.argv[3] : 'inventory'
 if (restored && !/^restored_[a-f0-9]{32}$/.test(name ?? '')) throw Error('A restored copy is required')
 database()
+if (!restored) {
+  const admin = pool()
+  try {
+    if (!(await admin.query("SELECT FROM pg_database WHERE datname='inventory'")).rowCount)
+      await admin.query('CREATE DATABASE inventory')
+  } finally {
+    await admin.end()
+  }
+}
 const db = pool(name)
 await migrate(db)
 // Unclaimed preparations (including inline photos) also expire if a browser never returns.

@@ -33,7 +33,7 @@ type Screen =
   | { page: 'reverse'; item: Product; event: Movement }
   | { page: 'details'; item: Product; updated?: boolean; reversed?: boolean }
   | { page: 'reference'; item: Product }
-  | { page: 'identify'; mode: Mode; examples?: boolean; previousCode?: string }
+  | { page: 'identify'; mode: Mode; previousCode?: string }
   | { page: 'entry'; mode: Mode; selection: Selection }
 
 export default function App({ initialUser, recovered }: { initialUser: Member; recovered?: boolean }) {
@@ -42,7 +42,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const [shop, setShop] = useState('')
   const latest = useRef<Snapshot | undefined>(undefined)
   const [lang, setLang] = useState<Language>(() =>
-    localStorage.getItem('trial-language') === 'en' ? 'en' : 'fr',
+    localStorage.getItem('inventory-language') === 'en' ? 'en' : 'fr',
   )
   const t: Text = (fr, en) => (lang === 'fr' ? fr : en)
   const ui = { lang, t }
@@ -60,7 +60,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   useEffect(() => {
     document.documentElement.lang = lang
     document.title = t('Inventaire', 'Inventory') + ' · Inventory Manager'
-    localStorage.setItem('trial-language', lang)
+    localStorage.setItem('inventory-language', lang)
   }, [lang])
   const refresh = useCallback(
     (data: Snapshot) => {
@@ -305,7 +305,9 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           {t('EN', 'FR')}
         </button>
       </header>
-      {recovered && <strong className="trial-label">{t('Copie restaurée', 'Recovered copy')}</strong>}
+      {recovered && (
+        <strong className="recovered-label">{t('Copie restaurée', 'Recovered copy')}</strong>
+      )}
       {failed && (
         <p role="alert" className="error">
           {t(
@@ -320,9 +322,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             <UserRound size={17} />
             {user.name} · {roleLabel(user.role, t)}
           </button>
-          <small className="shop">
-            {shop} · {t('Essai local', 'Local trial')}
-          </small>
+          <small className="shop">{shop}</small>
           {!ready ? (
             <p role="status">{t('Chargement…', 'Loading…')}</p>
           ) : (
@@ -383,13 +383,6 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                       'Scan one item or choose its photo to add the entire delivery.',
                     )}
                   </p>
-                  <button
-                    className="link"
-                    disabled={failed}
-                    onClick={() => go({ page: 'identify', mode: 'receive', examples: true })}
-                  >
-                    {t('Essayer avec un exemple', 'Try a sample product')}
-                  </button>
                 </section>
               )}
               {actions()}
@@ -409,7 +402,6 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           <Identify
             {...ui}
             previousCode={screen.previousCode}
-            examples={screen.examples}
             mode={screen.mode}
             items={items}
             select={(selection) => go({ page: 'entry', mode: screen.mode, selection })}

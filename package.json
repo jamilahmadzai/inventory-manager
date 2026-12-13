@@ -1,16 +1,18 @@
 {
-  "name": "inventory-manager-local",
+  "name": "inventory-manager",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "build:cloud": "tsc --noEmit && vite build --mode cloud",
+    "test:cloud": "node --experimental-strip-types tests/cloud.mjs",
     "start": "node --experimental-strip-types server/start.ts",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:browser": "node --experimental-strip-types server/db.ts && PLAYWRIGHT_BROWSERS_PATH=.cache/browsers playwright test",
     "restore": "node --experimental-strip-types server/restore-cli.ts",
     "recovered": "node --experimental-strip-types server/start.ts --recovered",
-    "samples": "node tests/labels.mjs",
+    "test:labels": "node tests/labels.mjs",
     "db:stop": "node --experimental-strip-types server/db.ts stop"
   },
   "dependencies": {

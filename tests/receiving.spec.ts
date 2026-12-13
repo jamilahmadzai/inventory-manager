@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, post } from './local.ts'
+import { test, expect, post, uploadPhoto } from './local.ts'
 import type { Page } from '@playwright/test'
 import type { Product } from '../src/inventory.ts'
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
@@ -7,7 +7,7 @@ const upload = (p: Page, code: string) =>
   p
     .locator('input[type=file]')
     .last()
-    .setInputFiles('public/samples/' + code + '.png')
+    .setInputFiles('tests/samples/' + code + '.png')
 const read = async (p: Page): Promise<Product[]> =>
   (await (await p.request.get('/api/inventory')).json()).items
 async function open(p: Page) {
@@ -22,7 +22,7 @@ test('first delivery in cases, both codes, next receipt and preserved price', as
   await upload(page, 'bottle')
   await page.getByLabel('Product name').fill('Oil 500 ml')
   await page.locator('summary').click()
-  await page.locator('details input[type=file]').setInputFiles('public/samples/carton.png')
+  await page.locator('details input[type=file]').setInputFiles('tests/samples/carton.png')
   await expect(page.getByLabel('Case code')).toHaveValue(carton)
   await expect(page.getByRole('alert')).toContainText('at least 2')
   await page.getByLabel('Units per case').fill('24')
@@ -120,8 +120,7 @@ test('interrupted photo, lost upload reply, retry after lost commit, only one re
   baseURL,
 }) => {
   await open(page)
-  await page.locator('summary').click()
-  await click(page, 'Oil 500 ml')
+  await uploadPhoto(page)
   await page.getByLabel('Product name').fill('Olive 500 ml')
   await page.getByLabel('Units received').fill('120')
   await page.getByLabel('Unit price (€)').fill('6.50')

@@ -1,0 +1,163 @@
+// Run with npm run test:cloud. Uses a disposable local cluster and simulated Auth and Storage.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import assert from 'node:assert/strict'
+import { Pool } from 'pg'
+import { api } from '../server/api.ts'
+import { transaction } from '../server/transaction.ts'
+import { onRequest } from '../functions/_middleware.ts'
+import { supabase } from '../server/supabase.ts'
+
+const origin = 'https://inventory.example'
+const env = { APP_ORIGIN: origin }
+const get = (url) => onRequest({ request: new Request(origin + url), env })
+for (const path of [
+  '/api/inventory',
+  '/manifest.webmanifest',
+  '/api/backup',
+  '/api/team',
+  '/api/photo/' + randomUUID(),
+])
+  assert.equal((await get(path)).status, 401)
+assert.deepEqual(await (await get('/api/session')).json(), { setup: false })
+assert.equal(
+  (
+    await onRequest({
+      env,
+      request: new Request(origin + '/api/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: origin },
+      }),
+    })
+  ).status,
+  403,
+)
+
+mkdirSync('.cache', { recursive: true })
+const host = mkdtempSync(resolve('.cache/pg-'))
+const cluster = host + '/db'
+const db = new Pool({ database: 'postgres', host, port: 55474, user: 'tester' })
+const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'pipe' })
+run(
+  'initdb',
+  '-D',
+  cluster,
+  '--no-locale',
+  '--encoding=UTF8',
+  '-U',
+  'tester',
+  '--auth-local=trust',
+  '--auth-host=reject',
+)
+run(
+  'pg_ctl',
+  '-D',
+  cluster,
+  'start',
+  '-w',
+  '-l',
+  host + '/postgres.log',
+  '-o',
+  `-c listen_addresses='' -p 55474 -k "${host}"`,
+)
+const realFetch = globalThis.fetch
+try {
+  const owner = randomUUID()
+  const pass = randomUUID()
+  const files = new Map()
+  const logins = new Map([['owner@example.invalid', { id: owner, password: pass }]])
+  await db.query(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+    CREATE SCHEMA auth; CREATE SCHEMA storage;
+    CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,email_confirmed_at timestamptz,deleted_at timestamptz);
+    CREATE TABLE storage.buckets(id text,public boolean);
+    INSERT INTO storage.buckets VALUES('inventory',false);
+    INSERT INTO auth.users VALUES('${owner}','owner@example.invalid',now(),null);`)
+  await db.query(run(process.execPath, 'server/cloud-setup.mjs').toString())
+  const cloud = supabase('https://mock.supabase.co', 'sb_secret_' + randomUUID())
+  globalThis.fetch = async (target, init) => {
+    const url = new URL(target)
+    assert.equal(url.host, 'mock.supabase.co')
+    if (url.pathname.startsWith('/storage/v1/object/')) {
+      const file = url.pathname.split('/').pop()
+      if (init.method === 'POST') files.set(file, init.body)
+      return new Response(files.get(file))
+    }
+    const { email, password } = JSON.parse(init.body)
+    if (url.pathname === '/auth/v1/admin/users') {
+      const id = randomUUID()
+      await db.query('INSERT INTO auth.users VALUES($1,$2,now(),null)', [id, email])
+      logins.set(email, { password, id })
+      return Response.json({ id })
+    }
+    assert.equal(url.pathname, '/auth/v1/token')
+    const user = logins.get(email)
+    return user?.password === password
+      ? Response.json({ user: { id: user.id } })
+      : Response.json({}, { status: 400 })
+  }
+  const ask = (path, token, body) =>
+    transaction(db, (c) =>
+      api(
+        c,
+        new URL('/api/' + path, origin),
+        body !== undefined,
+        token,
+        body,
+        undefined,
+        undefined,
+        false,
+        cloud,
+      ),
+    )
+  await assert.rejects(ask('setup', '', { name: 'admin', password: pass }), /forbidden/)
+  await assert.rejects(ask('login', '', { name: 'admin', password: randomUUID() }), /login/)
+  const admin = (await ask('login', '', { name: 'admin', password: pass })).cookie
+  assert.deepEqual((await ask('inventory', admin)).data.items, [])
+  const staff = { name: 'staff', password: randomUUID() }
+  const team = (await ask('team', admin, { ...staff, action: 'add', role: 'staff' })).data
+  const token = (await ask('login', '', staff)).cookie
+  await assert.rejects(ask('backup', token), /forbidden/)
+  const key = randomUUID()
+  const raw = Buffer.from([255, 216, 255, 1, 2, 3, 255, 217])
+  await ask('prepare', token, {
+    key,
+    mode: 'receive',
+    quantity: 10,
+    target: {
+      create: {
+        name: 'Soap',
+        cents: 250,
+        photo: 'data:image/jpeg;base64,' + raw.toString('base64'),
+        signature: Array(300).fill(100),
+      },
+    },
+  })
+  const [item] = (await ask('commit', token, { key })).data.items
+  assert.equal(item.count, 10)
+  assert.equal(files.size, 1)
+  assert.deepEqual((await ask('photo/' + item.id, admin)).image, raw)
+  assert.equal((await ask('backup', admin, { action: 'create' })).data.products[0].size, raw.length)
+  await ask('stock', token, {
+    mode: 'sell',
+    quantity: 1,
+    key: randomUUID(),
+    target: { id: item.id, cents: 250, expectedCount: 10 },
+  })
+  assert.equal((await ask('inventory', admin)).data.items[0].count, 9)
+  await ask('team', admin, {
+    action: 'active',
+    id: team.find((m) => m.role === 'staff').id,
+    active: false,
+  })
+  assert.equal((await ask('photo/' + item.id, token)).status, 401)
+  console.log(
+    'Passed hosted access, installer, membership, photo, backup, receipt, sale and revocation checks with simulated providers.',
+  )
+} finally {
+  globalThis.fetch = realFetch
+  await db.end()
+  run('pg_ctl', '-D', cluster, 'stop', '-m', 'fast', '-w')
+  rmSync(host, { recursive: true })
+}

@@ -1,5 +1,6 @@
-import { test, expect } from './local.ts'
+import { test, expect, uploadPhoto, testImages } from './local.ts'
 import type { Page } from '@playwright/test'
+test.beforeEach(async ({ page }) => testImages(page))
 
 async function picture(page: Page, src: string, variation: string) {
   const encoded = await page.evaluate(
@@ -50,8 +51,7 @@ test('photo ranking across five variations plus unknown and blank frames', async
   await page.goto('/')
   for (const [index, name] of products.entries()) {
     await click('Ajouter')
-    await page.locator('summary').click()
-    await click(name)
+    await uploadPhoto(page, files[index])
     if (index) {
       await expect(page.locator('.review')).toBeVisible()
       await click('Nouveau produit')
@@ -108,8 +108,8 @@ test('link a rotated unit code, replace the reference and sell after a reload', 
     page.getByRole('button', { name, exact: typeof name === 'string' }).click()
   const file = page.locator('input[type=file]').last()
   await page.goto('/')
-  await click('Essayer avec un exemple')
-  await click('Huile 500 ml')
+  await click('Ajouter')
+  await uploadPhoto(page)
   await page.getByLabel('Nom du produit').fill('Oliva 500 ml')
   await page.getByLabel('Prix unitaire (€)').fill('6,50')
   await page.getByLabel('Quantité reçue').fill('9')
@@ -144,7 +144,7 @@ test('link a rotated unit code, replace the reference and sell after a reload', 
   ).toBe(640)
   await page.reload()
   await click('Sell')
-  await file.setInputFiles('public/samples/bottle.png')
+  await file.setInputFiles('tests/samples/bottle.png')
   await expect(page.locator('.balance b')).toHaveText('8')
   await click('Back')
   await click('Sell')
@@ -160,8 +160,7 @@ test('link a rotated unit code, replace the reference and sell after a reload', 
 test('blocking a shared QR persists and prevents a stale sale', async ({ page, context }) => {
   const click = (p: Page, name: string | RegExp) =>
     p.getByRole('button', { name, exact: typeof name === 'string' }).click()
-  const upload = (p: Page) =>
-    p.locator('input[type=file]').last().setInputFiles('public/samples/tea.png')
+  const upload = (p: Page) => p.locator('input[type=file]').last().setInputFiles('tests/samples/tea.png')
   await page.goto('/')
   await click(page, 'Ajouter')
   await upload(page)
@@ -205,7 +204,7 @@ test('a code-only item needs a reference, then an unreadable file and cancellati
   const file = page.locator('input[type=file]').last()
   await page.goto('/')
   await click('Ajouter')
-  await file.setInputFiles('public/samples/tea.png')
+  await file.setInputFiles('tests/samples/tea.png')
   await page.getByLabel('Nom du produit').fill('Green tea')
   await page.getByLabel('Prix unitaire (€)').fill('3')
   await page.getByLabel('Quantité reçue').fill('8')
@@ -217,7 +216,7 @@ test('a code-only item needs a reference, then an unreadable file and cancellati
   await click('Retour')
   await click(/Green tea/)
   await click('Photo et code')
-  await file.setInputFiles('public/samples/mini.png')
+  await file.setInputFiles('tests/samples/mini.png')
   await expect(page.getByRole('alert')).toContainText('Code différent')
   await file.setInputFiles(photo)
   await expect(page.getByText('Nouvelle photo')).toBeVisible()
@@ -263,4 +262,55 @@ test('generic QR is flagged, never visited and does not create an item', async (
   await page.getByRole('button', { name: 'Retour' }).click()
   await expect(page.getByText('Votre première livraison')).toBeVisible()
   expect(outside).toEqual([])
+})
+
+test('Take photo opens a live preview, releases it on cancel and saves a still without opening files', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await click('Switch to English')
+  await expect(page.getByText(/trial|sample product/i)).toHaveCount(0)
+  await click('Add')
+  let choosers = 0
+  page.on('filechooser', () => {
+    choosers++
+  })
+  await page.evaluate(() => {
+    const getUserMedia = async () => {
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')!
+      const stream = canvas.captureStream(10)
+      const timer = setInterval(() => {
+        if (!stream.active) {
+          clearInterval(timer)
+          return
+        }
+        ctx.fillStyle = '#206b51'
+        ctx.fillRect(0, 0, 180, 150)
+      }, 60)
+      Object.assign(window, { testCamera: stream })
+      return stream
+    }
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia } })
+  })
+  const released = () =>
+    page.evaluate(() => !(window as Window & { testCamera?: MediaStream }).testCamera?.active)
+  for (const action of ['Stop', 'Capture photo']) {
+    await click('Take photo')
+    await expect(page.locator('video')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Capture photo' })).toBeEnabled()
+    expect(await released()).toBe(false)
+    await click(action)
+    await expect.poll(released).toBe(true)
+  }
+  expect(choosers).toBe(0)
+  await page.getByLabel('Product name').fill('Soap')
+  await page.getByLabel('Units received').fill('4')
+  await page.getByLabel('Unit price (€)').fill('2.50')
+  await click('Add 4 units')
+  await expect(page.locator('.product b')).toHaveText('4')
+  await click('Sell')
+  await click('Choose photo')
+  await expect.poll(() => choosers).toBe(1)
 })

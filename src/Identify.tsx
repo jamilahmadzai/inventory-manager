@@ -11,13 +11,11 @@ export function Identify({
   mode,
   items,
   select,
-  examples,
   previousCode,
 }: UI & {
   items: Product[]
   mode: Mode
   select: (s: Selection) => void
-  examples?: boolean
   previousCode?: string
 }) {
   const [busy, setBusy] = useState(false)
@@ -68,7 +66,6 @@ export function Identify({
     <>
       <Capture
         t={t}
-        examples={examples}
         onResult={identify}
         previousCode={previousCode}
         onBusy={(v) => {

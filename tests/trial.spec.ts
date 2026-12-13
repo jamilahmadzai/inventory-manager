@@ -1,16 +1,13 @@
-import { test, expect } from './local.ts'
+import { test, expect, uploadPhoto, testImages } from './local.ts'
 import type { Page } from '@playwright/test'
+test.beforeEach(async ({ page }) => testImages(page))
 const click = (p: Page, name: string | RegExp) =>
   p.getByRole('button', { name, exact: typeof name === 'string' }).click()
-const sample = async (p: Page, name: string) => {
-  await p.locator('summary').click()
-  await click(p, name)
-}
 const upload = (p: Page, file: string) =>
   p
     .locator('input[type=file]')
     .last()
-    .setInputFiles('public/samples/' + file + '.png')
+    .setInputFiles('tests/samples/' + file + '.png')
 const fits = async (p: Page) =>
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 test.beforeEach(async ({ page }) => {
@@ -22,8 +19,8 @@ test('empty first delivery, language, fresh photo, sale, history, restock', asyn
     page.screenshot({ path: '.cache/' + info.project.name + '-' + name + '.png', fullPage: true })
   await fits(page)
   await shot('home')
-  await click(page, 'Essayer avec un exemple')
-  await click(page, 'Huile 500 ml')
+  await click(page, 'Ajouter')
+  await uploadPhoto(page)
   await page.getByLabel('Nom du produit').fill('Huile d’olive 500 ml')
   await page.getByLabel('Quantité reçue').fill('120')
   await page.getByLabel('Prix unitaire (€)').fill('6,501')
@@ -127,7 +124,7 @@ test('QR, EAN8, UPC, camera fallback and unknown code', async ({ page }) => {
   await click(page, 'Vendre')
   await upload(page, 'mini')
   await expect(page.getByRole('alert')).toContainText('Code inconnu')
-  await sample(page, 'Thé QR')
+  await upload(page, 'tea')
   await click(page, /Vendre 1 unité/)
   await expect(page.locator('.product b')).toHaveText('41')
 })
@@ -219,7 +216,7 @@ test('similar packages require a choice and cancelling keeps counts intact', asy
   await page.setViewportSize({ width: 430, height: 860 })
   for (const [i, name] of ['Huile 500 ml', 'Huile 1 L'].entries()) {
     await click(page, 'Ajouter')
-    await sample(page, name)
+    await uploadPhoto(page, i ? 'litre' : 'olive')
     if (i === 1) {
       await expect(page.getByText('Correspondances possibles')).toBeVisible()
       await click(page, 'Nouveau produit')
@@ -231,7 +228,7 @@ test('similar packages require a choice and cancelling keeps counts intact', asy
     await expect(page.locator('.product')).toHaveCount(i + 1)
   }
   await click(page, 'Vendre')
-  await sample(page, 'Huile 1 L')
+  await uploadPhoto(page, 'litre')
   await expect(page.getByText('Correspondances possibles')).toBeVisible()
   await expect(page.locator('.product')).toHaveCount(2)
   await expect(page.locator('.product').first()).toContainText('Huile 1 L')
@@ -243,7 +240,7 @@ test('similar packages require a choice and cancelling keeps counts intact', asy
 
 test('two local tabs cannot both sell the final item', async ({ page, context }) => {
   await click(page, 'Ajouter')
-  await sample(page, 'Tomates')
+  await uploadPhoto(page, 'tomato')
   await page.getByLabel('Nom du produit').fill('Tomates 400 g')
   await page.getByLabel('Quantité reçue').fill('1')
   await page.getByLabel('Prix unitaire (€)').fill('2')

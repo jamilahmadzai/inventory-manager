@@ -67,12 +67,6 @@ export function Install({ t, installed, install }: { t: Text } & ReturnType<type
           <small>{t('Connexion Internet requise', 'Internet connection required')}</small>
         </div>
       </div>
-      <p>
-        {t(
-          'Cet essai fonctionne sur cet ordinateur. Sur votre téléphone, ouvrez le lien privé fourni par l’administrateur après la mise en ligne.',
-          'This trial runs on this computer. After deployment, open the private link from your Admin on your phone.',
-        )}
-      </p>
       {install && (
         <button className="primary" onClick={() => install().catch(() => setFailed(true))}>
           <Download size={20} />

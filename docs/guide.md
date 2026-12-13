@@ -1,12 +1,12 @@
-# Inventory Manager · Local trial
+# Inventory Manager
 
-[Open the running preview](http://127.0.0.1:4217/) on the development computer. Use **EN** or **FR** to change languages. Use sample products and trial passwords only.
+Open the private HTTPS address from your Admin. Use **EN** or **FR** to change languages. Sign in with your individual account.
 
 ## Set up the team
 
-1. On the first visit, choose a username and a unique password of 10–128 characters to create the **Admin** account. Complete setup on a trusted computer. The first local visitor can claim this account. Keep the password safe. There is no email recovery for the sole Admin in this trial.
+1. On the hosted app, the owner signs in as **admin** with the password set in Supabase. Only the [local development server](#run-locally) offers first-visit Admin creation. Keep your password safe.
 2. Tap your username under **Inventory / Inventaire**, then **Add team member / Ajouter un membre**. Create a separate account for each Manager and Staff member. Everyone can change their own password here. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
-3. To try two roles at once, use different browsers or separate browser profiles on this computer. Tabs in the same profile share a login. Active sessions refresh the shared inventory roughly every four seconds.
+3. To try two roles at once, use different browsers or separate browser profiles or separate phones. Tabs in the same profile share a login. Active sessions refresh the shared inventory roughly every four seconds.
 
 | Role | Permissions |
 |---|---|
@@ -14,13 +14,11 @@
 | Manager / Responsable | All Staff actions plus bulk stock adjustments and linked reversals. Choose **Price and stock / Prix et stock** to change a price or enter the actual count with a reason. |
 | Admin / Administrateur | All Manager actions plus control of accounts, roles, shop settings and [encrypted backups](#back-up-at-closing-time). |
 
-**Local only.** The shared PostgreSQL trial starts empty. It leaves the earlier browser-only data untouched and does not import it. Stock, photos and history persist across restarts. This trial runs only on the development computer. Hosting, phone installation and live backups are pending.
+New installations start empty. Stock, photos and history persist across restarts. The local database and the hosted database are separate.
 
 ## Install on a phone
 
-The current preview runs on the development computer. A phone will need the approved private HTTPS address. Keep the local server private. The public source repository contains no hosted shop or employee accounts.
-
-After private deployment, open the link, sign in with your own account, then tap your name → **Install on phone / Installer sur le téléphone**. Use **Install on this device** if your browser offers it. Otherwise follow the steps for your phone.
+Open the link, sign in with your own account, then tap your name → **Install on phone / Installer sur le téléphone**. Use **Install on this device** if your browser offers it. Otherwise follow the steps for your phone.
 
 | Device | English | Français |
 |---|---|---|
@@ -41,15 +39,15 @@ Use only trial accounts and sample items. Have one iPhone user and one Android u
 
 ## Try one complete delivery and sale
 
-1. Choose **Try a sample product / Essayer avec un exemple** and select the 500 ml oil picture. You can also use **Add / Ajouter** with a barcode or a local test photo.
+1. Choose **Add / Ajouter**. Tap **Take photo / Prendre une photo** and allow camera access. Frame the product, then tap **Capture photo / Capturer**. To upload an existing image, use **Choose photo / Choisir une photo**. If the camera is blocked, allow access in browser settings or use an existing image.
 2. Enter a product name including its size, **120** whole items and the per-item price **6.50** or **6,50**. Confirm adding 120 units.
-3. Choose **Sell / Vendre** and open **Trial samples / Exemples pour l’essai**. Choose the 500 ml image again. Check the suggested product and size. The app must leave the count unchanged until you explicitly confirm.
+3. Choose **Sell / Vendre** and photograph the product again. Check the suggested product and size. The app must leave the count unchanged until you explicitly confirm.
 4. As Staff, sell **3** items at €6.50 each. Check the €19.50 total, then confirm. All three roles should see **117**. Open the product to see who recorded the receipt and sale. Switch languages or refresh and verify the count. Only Admin and Manager should see **Price and stock**.
 
 ## Receive five cartons in one entry
 
-1. Choose **Add / Ajouter** and scan the code on one bottle. For a test, open **Trial samples / Exemples pour l’essai** and choose **Bottle code / Code bouteille**. Use a distinct name that includes the size.
-2. Open **Unit and case codes / Codes et carton**. Enter the separate carton code or choose **Read case code from photo / Photo du code carton**. The [test carton label](../public/samples/carton.png) represents `0200000000028`. Enter **24** units per case. If the pack size is unknown, leave both carton fields blank and enter the total individual units.
+1. Choose **Add / Ajouter** and scan the code on one bottle. Use a distinct name that includes the size.
+2. Open **Unit and case codes / Codes et carton**. Enter the separate carton code or choose **Read case code from photo / Photo du code carton**. Enter **24** units per case. If the pack size is unknown, leave both carton fields blank and enter the total individual units.
 3. Select **Cases × 24 / Cartons × 24**. Enter **5** cases and **€6.50 per bottle**. Check **5 × 24 = 120 units**, the €780.00 selling value and the projected balance. Switching between cases and units clears the quantity to prevent accidental conversion.
 4. Choose **Add 120 units / Ajouter 120 unités**. The saved balance appears above **Add another product / Ajouter un autre produit**. On a repeat delivery the case code selects cases, and the individual code selects units. The saved price stays fixed.
 5. For an existing product with an individual code, choose **Link a case / Associer un carton** during a receipt to register a pack size. For an item without an individual code, link it first through **Photo and code / Photo et code**. A cancelled receipt leaves the product unchanged.
@@ -98,12 +96,12 @@ An open app keeps the last confirmed stock visible and disables new saves when i
 
 1. Open a product and choose **Photo and code / Photo et code**. You can scan the individual label, type a missing unit code or use **Choose photo / Choisir une photo**. A picture containing a readable code is used for the code only.
 2. To add or replace the visual reference, take a clear front view without a visible code. Check the preview and tap **Save changes / Enregistrer**. The quantity, unit price and movement history stay intact. The local database keeps one resized reference image per item. Sale images are temporary.
-3. If several products share a code, check the box to unlink and block it, then save. This blocks reuse in this local inventory. Only flag confirmed shared codes. There is no unblock control in the trial. A code containing only a website homepage is treated as generic automatically. Other links are handled as text and never opened.
+3. If several products share a code, check the box to unlink and block it, then save. This blocks reuse in this inventory. Only flag confirmed shared codes. There is no unblock control. A code containing only a website homepage is treated as generic automatically. Other links are handled as text and never opened.
 4. To check a match, choose **Sell / Vendre** and use a different picture of the same item. Compare the size and name in the suggestions. If no item fits, choose **None of these / Aucun de ces produits**, then search manually or take another photo. Only a confirmed sale deducts stock.
 
 ## Back up at closing time
 
-**Admin only.** This is a manual daily task. Wait for staff to finish saving changes and resolve any pending requests. Use synthetic stock during the local trial.
+**Admin only.** This is a manual daily task. Wait for staff to finish saving changes and resolve any pending requests.
 
 1. Tap your username, then **Encrypted backup / Sauvegarde chiffrée**. A reminder appears here when there is no verified copy from the last 24 hours.
 2. Enter a unique backup passphrase twice, at least 16 characters. Keep it in a safe place separate from the backup. A lost passphrase cannot be reset. It stays in the browser during encryption. Keep the Admin sign-in password separate.
@@ -112,7 +110,7 @@ An open app keeps the last confirmed stock visible and disables new saves when i
 5. Under **Saved backup / Fichier enregistré**, select that saved file, enter its passphrase again and tap **Verify file / Vérifier le fichier**. To return to this check later, choose **Verify existing backup / Vérifier un fichier existant**. The app verifies the encrypted file, photo hashes and match to an export from this shop. The displayed date is when the latest verified snapshot was taken. Downloading alone never updates it.
 6. Keep the previous verified copy until the new one passes. If a photo changed during export, access failed or the connection dropped, retry after resolving the problem. A bad file, wrong phrase or mismatch leaves the last verified date unchanged. Unverified receipts can expire after 30 days. This does not prevent offline recovery from a valid file.
 
-Every file is self-contained. It includes the shop name, staff names and roles, product names, unit and carton codes, photo references and JPEGs, prices, balances and committed history including reasons and reversal links. It excludes login secrets, sessions and pending requests. The browser encrypts a catalog and separate JPEG bytes together with AES-256-GCM, using a fresh salt and nonce and PBKDF2-HMAC-SHA256 with 600,000 iterations. The trial processes files in memory and rejects archives above 64 MiB. Check the real device and inventory size before launch. If a full copy cannot be created, keep the last good file and resolve that limit before relying on the app.
+Every file is self-contained. It includes the shop name, staff names and roles, product names, unit and carton codes, photo references and JPEGs, prices, balances and committed history including reasons and reversal links. It excludes login secrets, sessions and pending requests. The browser encrypts a catalog and separate JPEG bytes together with AES-256-GCM, using a fresh salt and nonce and PBKDF2-HMAC-SHA256 with 600,000 iterations. The app processes files in memory and rejects archives above 64 MiB. Check the real device and inventory size before launch. If a full copy cannot be created, keep the last good file and resolve that limit before relying on the app.
 
 ## Restore an isolated copy
 
@@ -139,7 +137,7 @@ npm --prefix "$PWD" --workspaces=false run build
 npm --prefix "$PWD" --workspaces=false start
 ```
 
-The start command launches the local API and serves the build at `http://127.0.0.1:4217/`. It initializes and migrates an isolated PostgreSQL cluster under `.local-db/` on first use. The cluster trusts the local OS account through a private Unix socket, with TCP disabled. Keep this folder private. Never expose this trial via a tunnel or public web server.
+The start command launches the local API and serves the build at `http://127.0.0.1:4217/`. It initializes and migrates an isolated PostgreSQL cluster under `.local-db/` on first use. The current local ledger uses the inventory database. The former development ledger remains in the postgres database. The cluster trusts the local OS account through a private Unix socket, with TCP disabled. Keep this folder private. Never expose this local server via a tunnel or public web server.
 
 Press Ctrl+C to stop the web process. After stopping the app and any tests, stop the project database with the following command.
 
@@ -157,6 +155,6 @@ npm --prefix "$PWD" --workspaces=false run test:browser
 
 Build first. Browser tests start the project database if needed and run each journey against a separate disposable database and HTTP listener. They use isolated browser profiles and synthetic media. The [backup tests](../tests/backup.spec.ts) exercise encrypted download, reopening, verification, changed photos, invalid files, isolated restore, access reset and separation of the two databases. The [pilot tests](../tests/pilot.spec.ts) check authenticated installation metadata, signed-out access, camera denial, service interruption and synchronization of changed products. They do not install on real phones. The [team tests](../tests/team.spec.ts) cover shared balances, role changes, password resets and concurrent requests. The [sales tests](../tests/sales.spec.ts) verify two-session sales, original prices, reversal permissions, concurrent and interrupted reversals, offline restrictions and reconnection. The [receiving tests](../tests/receiving.spec.ts) check carton conversion, linking, duplicate suggestions, consecutive receipts and upload failures. The [recovery tests](../tests/recovery.spec.ts) exercise simultaneous sales, interrupted requests, duplicate taps, stale prices and server totals. The test scanner consumes a video stream from a canvas. Physical phone cameras still require testing. The [photo comparison test](../tests/photos.spec.ts) reports the rank of the correct product, number of suggestions and elapsed time. The app compares colour patterns at four rotations after adjusting for light levels. Similar packages and changing backgrounds can still mislead it.
 
-React and TypeScript provide the bilingual screens. ZXing reads codes locally, Lucide supplies icons, and the local Node server commits the count and history together in PostgreSQL. Test graphics are original illustrations. The PNG labels were generated with bwip-js using `npm run samples`. Exact dependency versions are in the lockfile. Vite reports two non-blocking Lucide client directive warnings in the frontend build.
+React and TypeScript provide the bilingual screens. ZXing reads codes locally, Lucide supplies icons, and the local Node server commits the count and history together in PostgreSQL. Test graphics are original illustrations. The PNG labels were generated with bwip-js using `npm run test:labels`. Exact dependency versions are in the lockfile. Vite reports two non-blocking Lucide client directive warnings in the frontend build.
 
 See the [project overview](../README.md) for setup requirements and the scope of the local version.

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
-import { test, expect, post, user } from './local.ts'
+import { test, expect, post, user, uploadPhoto } from './local.ts'
 import type { Product } from '../src/inventory.ts'
 const click = (p: Page, name: string | RegExp) =>
   p.getByRole('button', { name, exact: typeof name === 'string' }).click()
@@ -44,8 +44,8 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
   const staff = await member(page, browser, url, 'staff')
   const manager = await member(page, browser, url, 'manager')
   try {
-    await click(staff, 'Try a sample product')
-    await click(staff, 'Oil 500 ml')
+    await click(staff, 'Add')
+    await uploadPhoto(staff)
     await staff.getByLabel('Product name').fill('Oil 500 ml')
     await staff.locator('summary').click()
     await staff.getByLabel('Individual code').fill('0200000000011')
@@ -55,7 +55,7 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
     await expect(manager.locator('.product b')).toHaveText('120')
     await click(staff, 'Add another product')
     const bottle = () =>
-      staff.locator('input[type=file]').last().setInputFiles('public/samples/bottle.png')
+      staff.locator('input[type=file]').last().setInputFiles('tests/samples/bottle.png')
     await bottle()
     await staff.getByLabel('Units received').fill('24')
     await click(staff, 'Add 24 units')
@@ -67,8 +67,7 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
     await click(staff, /Sell 1 unit/)
     await expect(staff.getByRole('status')).toContainText('143 in stock')
     await click(staff, 'Next sale')
-    await staff.locator('summary').click()
-    await click(staff, 'Oil 500 ml')
+    await uploadPhoto(staff)
     await staff.locator('.product').click()
     await click(staff, /Sell 1 unit/)
     for (const p of [manager, staff]) await expect(p.locator('.product b')).toHaveText('142')

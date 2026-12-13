@@ -10,21 +10,12 @@ async function decoder() {
   return reader
 }
 
-export async function scan(
-  video: HTMLVideoElement,
-  found: (code: string) => void,
-  signal: AbortSignal,
-  previousCode?: string,
-) {
-  const reader = await decoder()
-  if (signal.aborted) return
+export async function openCamera(video: HTMLVideoElement, signal: AbortSignal) {
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: { ideal: 'environment' } },
     audio: false,
   })
-  let timer: number | undefined
   const stop = () => {
-    window.clearTimeout(timer)
     stream.getTracks().forEach((track) => track.stop())
     if (video.srcObject === stream) video.srcObject = null
   }
@@ -37,6 +28,19 @@ export async function scan(
     stop()
     throw error
   }
+}
+
+export async function scan(
+  video: HTMLVideoElement,
+  found: (code: string) => void,
+  signal: AbortSignal,
+  previousCode?: string,
+) {
+  await openCamera(video, signal)
+  if (signal.aborted) return
+  const reader = await decoder()
+  let timer: number | undefined
+  signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
   const frame = document.createElement('canvas')
   let attempt = 0
   let missed = 0
@@ -51,7 +55,6 @@ export async function scan(
       if (!code && ++missed >= 3) previousCode = undefined
       if (code) missed = 0
       if (code && code !== previousCode) {
-        stop()
         found(code)
         return
       }
@@ -105,7 +108,7 @@ function decode(
   }
 }
 
-// A coarse colour grid is useful for ranking similar product shots in a small trial.
+// A coarse colour grid is useful for ranking similar product shots in a small catalogue.
 // No result from this comparison can identify an item without human confirmation.
 function signature(image: HTMLCanvasElement): number[] {
   const canvas = document.createElement('canvas')
@@ -116,7 +119,7 @@ function signature(image: HTMLCanvasElement): number[] {
   return Array.from(ctx.getImageData(0, 0, 10, 10).data).filter((_, i) => i % 4 !== 3)
 }
 
-// Keep the stored RGB grid compatible with the original trial. Normalized
+// Normalized
 // cross-correlation makes brightness changes less important than label layout.
 function normalizedGrid(rgb: number[]) {
   if (rgb.length !== 300) return null
@@ -153,14 +156,19 @@ export function candidates(items: Product[], query: number[]) {
     .map((x) => x.p)
 }
 
-export async function readImage(source: File | string): Promise<Input> {
-  const image = new Image()
-  if (
-    typeof source !== 'string' &&
-    (!/^image\/(png|jpeg|webp|heic|heif)$/.test(source.type) || source.size > 16000000)
+export function captureFrame(video: HTMLVideoElement): Promise<Blob> {
+  const frame = document.createElement('canvas')
+  draw(frame, video, 1600)
+  return new Promise((resolve, reject) =>
+    frame.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('capture'))), 'image/jpeg', 0.94),
   )
+}
+
+export async function readImage(source: Blob): Promise<Input> {
+  const image = new Image()
+  if (!/^image\/(png|jpeg|webp|heic|heif)$/.test(source.type) || source.size > 16000000)
     throw new Error('format')
-  image.src = typeof source === 'string' ? source : URL.createObjectURL(source)
+  image.src = URL.createObjectURL(source)
   try {
     await image.decode()
     const canvas = document.createElement('canvas')
@@ -173,6 +181,6 @@ export async function readImage(source: File | string): Promise<Input> {
     draw(canvas, image, 640)
     return { photo: canvas.toDataURL('image/jpeg', 0.84), signature: signature(canvas) }
   } finally {
-    if (typeof source !== 'string') URL.revokeObjectURL(image.src)
+    URL.revokeObjectURL(image.src)
   }
 }

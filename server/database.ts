@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Pool } from 'pg'
-import type { PoolClient } from 'pg'
+import { transaction } from './transaction.ts'
+export { transaction }
 
 const host = resolve('.local-db')
 const folder = resolve(host, 'cluster')
@@ -51,21 +52,6 @@ export function pool(database = 'postgres') {
   return new Pool({ database, port, host, user, max: 6, connectionTimeoutMillis: 4000 })
 }
 
-export async function transaction<T>(db: Pool, fn: (c: PoolClient) => Promise<T>) {
-  const c = await db.connect()
-  try {
-    await c.query('BEGIN')
-    const result = await fn(c)
-    await c.query('COMMIT')
-    return result
-  } catch (error) {
-    await c.query('ROLLBACK')
-    throw error
-  } finally {
-    c.release()
-  }
-}
-
 export async function migrate(db: Pool) {
   await transaction(db, async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(132411)')
@@ -78,6 +64,7 @@ export async function migrate(db: Pool) {
       '003_reversals.sql',
       '004_backups.sql',
       '005_product_sync.sql',
+      '006_storage.sql',
     ]) {
       if (!(await c.query('SELECT 1 FROM migrations WHERE name=$1', [name])).rowCount) {
         await c.query(readFileSync(resolve('server', name), 'utf8'))

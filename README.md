@@ -8,6 +8,10 @@ Scan a barcode or QR code, upload a product photo, or search by name. Add an ent
 - **Managers** can also correct quantities, change prices and reverse mistakes.
 - **Admins** manage team access and create encrypted backups with product photos.
 
+## Private deployment
+
+The hosted build uses Cloudflare Pages Functions and Supabase Auth, PostgreSQL and private Storage. Follow the [deployment checklist](docs/deploy.md) before sharing the link. The local database stays on this computer.
+
 ## Run locally
 
 Use Node.js 24, npm and PostgreSQL 16 on macOS or Linux. Make sure `initdb`, `pg_ctl` and `postgres` are on your PATH. Run as a regular user.
@@ -20,4 +24,4 @@ npm start
 
 Open [Inventory Manager](http://127.0.0.1:4217/) and create the first Admin account. The app starts its own local PostgreSQL database. Use sample products and keep this development server private.
 
-See the [user guide](docs/guide.md) for sample labels, [phone installation and pilot checks](docs/guide.md#install-on-a-phone), backups and tests.
+See the [user guide](docs/guide.md) for camera capture, [phone installation and pilot checks](docs/guide.md#install-on-a-phone), backups and tests.

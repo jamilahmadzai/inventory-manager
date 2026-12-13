@@ -58,7 +58,7 @@ function validate(data: Manifest) {
 }
 
 export async function restoreCopy(file: Uint8Array<ArrayBuffer>, phrase: string, newPassword: string) {
-  if (process.env.NODE_ENV === 'production') throw Error('Local trial only')
+  if (process.env.NODE_ENV === 'production') throw Error('This command runs locally only')
   const { data, photos } = await unseal(file, phrase)
   validate(data)
   check(phrase !== newPassword)

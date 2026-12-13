@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
 import { test as base, expect, type APIRequestContext } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { pool, migrate } from '../server/database.ts'
@@ -39,3 +41,33 @@ export const test = trial.extend({
     await use(page)
   },
 })
+
+export async function uploadPhoto(page: Page, file = 'olive') {
+  const image = readFileSync('tests/samples/' + file + '.svg').toString('base64')
+  const png = await page.evaluate(async (data) => {
+    const img = new Image()
+    img.src = 'data:image/svg+xml;base64,' + data
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = img.width
+    canvas.height = img.height
+    canvas.getContext('2d')!.drawImage(img, 0, 0)
+    return canvas.toDataURL().split(',')[1]
+  }, image)
+  await page
+    .locator('input[type=file]')
+    .last()
+    .setInputFiles({
+      name: file + '.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(png, 'base64'),
+    })
+}
+
+export async function testImages(page: Page) {
+  await page.route('**/samples/*', (route) =>
+    route.fulfill({
+      path: 'tests/samples/' + new URL(route.request().url()).pathname.split('/').pop(),
+    }),
+  )
+}

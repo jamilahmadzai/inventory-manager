@@ -1,3 +1,4 @@
+import type { Supabase } from './supabase.ts'
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
 import {
@@ -73,7 +74,7 @@ const adjust = z.discriminatedUnion('kind', [
 export async function snapshot(c: PoolClient, since = '-1'): Promise<Product[]> {
   const { rows } = await c.query(
     `
-    SELECT p.id,p.details,p.count,p.cents,p.photo IS NOT NULL AS image,
+    SELECT p.id,p.details,p.count,p.cents,(p.photo IS NOT NULL OR p.photo_digest IS NOT NULL) AS image,
     jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
       'key',m.request_id,'reverses',m.reverses,'at',floor(extract(epoch from m.recorded)*1000),
       'actor',a.name,'kind',m.kind,'delta',m.delta,'balance',m.balance,'cents',m.cents,
@@ -165,7 +166,7 @@ export async function recovery(c: PoolClient, user: Member, body: unknown) {
       : { id: target.id, cents: target.cents }
   return { state: 'pending', kind: command.mode, quantity: command.quantity, ...product }
 }
-export async function commit(c: PoolClient, user: Member, body: unknown) {
+export async function commit(c: PoolClient, user: Member, body: unknown, cloud?: Supabase) {
   const { key } = keyOnly.parse(body)
   if (await recorded(c, user, key)) return
   const command = await pending(c, key)
@@ -175,7 +176,7 @@ export async function commit(c: PoolClient, user: Member, body: unknown) {
   // errors roll back the entire transaction so the same ID can still be checked.
   await c.query('SAVEPOINT applying_change')
   try {
-    await writeStock(c, user, 'kind' in command ? '/api/adjust' : '/api/stock', command)
+    await writeStock(c, user, 'kind' in command ? '/api/adjust' : '/api/stock', command, cloud)
   } catch (e) {
     if (!(e instanceof InventoryError)) throw e
     await c.query('ROLLBACK TO SAVEPOINT applying_change')
@@ -183,7 +184,18 @@ export async function commit(c: PoolClient, user: Member, body: unknown) {
   }
 }
 
-export async function writeStock(c: PoolClient, user: Member, path: string, body: unknown) {
+export async function writeStock(
+  c: PoolClient,
+  user: Member,
+  path: string,
+  body: unknown,
+  cloud?: Supabase,
+) {
+  async function photoValues(source?: string) {
+    const data = bytes(source)
+    if (!data || !cloud) return [data, null, null]
+    return [null, await cloud.upload(data), data.length]
+  }
   const items = await snapshot(c)
   let changedId: string
   if (path === '/api/reference') {
@@ -191,11 +203,10 @@ export async function writeStock(c: PoolClient, user: Member, path: string, body
     changedId = edit.id
     const product = updateReference(items, edit).find((p) => p.id === edit.id)!
     const { id, photo, history, count, cents, ...rest } = product
-    await c.query('UPDATE products SET details=$1,photo=coalesce($2,photo) WHERE id=$3', [
-      rest,
-      bytes(edit.photo?.photo),
-      id,
-    ])
+    await c.query(
+      'UPDATE products SET details=$1,photo=coalesce($2,photo),photo_digest=coalesce($3,photo_digest),photo_bytes=coalesce($4,photo_bytes) WHERE id=$5',
+      [rest, ...(await photoValues(edit.photo?.photo)), id],
+    )
   } else {
     const command = path === '/api/adjust' ? adjust.parse(body) : change.parse(body)
     authorize(user, command)
@@ -247,13 +258,10 @@ export async function writeStock(c: PoolClient, user: Member, path: string, body
       delta = product.history[0].delta
       if ('create' in command.target) {
         const { photo, cents, ...rest } = command.target.create
-        await c.query('INSERT INTO products(id,details,count,cents,photo) VALUES($1,$2,$3,$4,$5)', [
-          id,
-          rest,
-          balance,
-          cents,
-          bytes(photo),
-        ])
+        await c.query(
+          'INSERT INTO products(id,details,count,cents,photo,photo_digest,photo_bytes) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          [id, rest, balance, cents, ...(await photoValues(photo))],
+        )
       } else if (command.target.linkCarton) {
         await c.query('UPDATE products SET details=details || $1::jsonb WHERE id=$2', [
           { carton: product.carton, referenceVersion: product.referenceVersion },

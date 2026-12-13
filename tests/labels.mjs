@@ -15,5 +15,5 @@ for (const [file, bcid, text] of [
     backgroundcolor: 'FFFFFF',
     ...(bcid === 'qrcode' ? {} : { height: 24, includetext: true }),
   })
-  await writeFile(new URL('../public/samples/' + file + '.png', import.meta.url), png)
+  await writeFile(new URL('./samples/' + file + '.png', import.meta.url), png)
 }
