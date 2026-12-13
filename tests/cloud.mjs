@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { Pool } from 'pg'
 import { api } from '../server/api.ts'
 import { transaction } from '../server/transaction.ts'
-import { onRequest } from '../functions/_middleware.ts'
+import { currentInventory, onRequest } from '../functions/_middleware.ts'
 import { supabase } from '../server/supabase.ts'
 
 const origin = 'https://inventory.example'
@@ -118,6 +118,11 @@ try {
   const staff = { name: 'staff', password: randomUUID() }
   const team = (await ask('team', admin, { ...staff, action: 'add', role: 'staff' })).data
   const token = (await ask('login', '', staff)).cookie
+  const before = (await ask('inventory', token)).data
+  const latest = () => currentInventory(db, token, before.user.id, before.revision)
+  const { items, ...status } = before
+  assert.deepEqual(await (await latest()).json(), status)
+  assert.equal((await currentInventory(db, token, randomUUID(), before.revision)).status, 401)
   await assert.rejects(ask('backup', token), /forbidden/)
   const key = randomUUID()
   const raw = Buffer.from([255, 216, 255, 1, 2, 3, 255, 217])
@@ -136,6 +141,7 @@ try {
   })
   const [item] = (await ask('commit', token, { key })).data.items
   assert.equal(item.count, 10)
+  assert.equal(await latest(), undefined)
   assert.equal(files.size, 1)
   assert.deepEqual((await ask('photo/' + item.id, admin)).image, raw)
   assert.equal((await ask('backup', admin, { action: 'create' })).data.products[0].size, raw.length)
@@ -151,6 +157,7 @@ try {
     id: team.find((m) => m.role === 'staff').id,
     active: false,
   })
+  assert.equal((await latest()).status, 401)
   assert.equal((await ask('photo/' + item.id, token)).status, 401)
   console.log(
     'Passed hosted access, installer, membership, photo, backup, receipt, sale and revocation checks with simulated providers.',

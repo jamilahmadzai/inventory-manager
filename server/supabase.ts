@@ -9,7 +9,7 @@ export function supabase(origin: string, key: string) {
     const file = Buffer.isBuffer(data)
     const result = await fetch(origin + path, {
       method,
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(6000),
       headers: {
         apikey: key,

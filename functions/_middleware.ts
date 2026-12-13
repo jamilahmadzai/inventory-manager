@@ -7,7 +7,12 @@ import { InventoryError } from '../src/inventory.ts'
 
 type Context = {
   request: Request
-  env: { APP_ORIGIN: string; DATABASE_URL: string; SUPABASE_URL: string; SUPABASE_SECRET_KEY: string }
+  env: {
+    APP_ORIGIN: string
+    HYPERDRIVE: { connectionString: string }
+    SUPABASE_URL: string
+    SUPABASE_SECRET_KEY: string
+  }
   next: () => Promise<Response>
 }
 
@@ -39,20 +44,33 @@ async function payload(request: Request) {
   }
 }
 
-function database(connection: string) {
-  const url = new URL(connection)
-  if (!url.hostname.endsWith('.pooler.supabase.com') || url.port !== '6543' || !url.password)
-    throw new InventoryError('offline')
-  return new Pool({
-    host: url.hostname,
-    port: 6543,
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database: 'postgres',
-    ssl: { rejectUnauthorized: true },
-    connectionTimeoutMillis: 6000,
-    max: 1,
-  })
+function database(connectionString: string) {
+  if (!connectionString) throw new InventoryError('offline')
+  return new Pool({ connectionString, connectionTimeoutMillis: 6000, max: 1 })
+}
+
+// Most refreshes have no new stock. Check the session, current role and revision
+// in one uncached read. Changed revisions still use the full transaction below.
+export async function currentInventory(
+  db: Pool,
+  token: string,
+  expected: string | undefined,
+  revision: string,
+) {
+  const { rows } = await db.query(
+    `SELECT m.id,m.name AS username,m.role,shop.name,shop.revision
+     FROM sessions s JOIN members m ON m.id=s.member_id CROSS JOIN shop
+     WHERE s.digest=$1 AND s.expires>now() AND m.active`,
+    [hash(token)],
+  )
+  const row = rows[0]
+  if (!row || (expected && expected !== row.id)) return json({ error: 'login' }, 401)
+  if (revision === row.revision)
+    return json({
+      name: row.name,
+      revision: row.revision,
+      user: { id: row.id, name: row.username, role: row.role },
+    })
 }
 
 export async function onRequest({ request, env, next }: Context) {
@@ -91,7 +109,7 @@ export async function onRequest({ request, env, next }: Context) {
     const cloud = supabase(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY)
     if (!isApi) {
       if (!entry) {
-        db = database(env.DATABASE_URL)
+        db = database(env.HYPERDRIVE.connectionString)
         if (!(await transaction(db, (c) => session(c, token)))) return json({ error: 'login' }, 401)
       }
       const file = await next()
@@ -100,7 +118,7 @@ export async function onRequest({ request, env, next }: Context) {
       return response
     }
     const body = post ? await payload(request) : undefined
-    db = database(env.DATABASE_URL)
+    db = database(env.HYPERDRIVE.connectionString)
     if (post && path === '/api/login') {
       const bucket = hash(request.headers.get('CF-Connecting-IP') ?? 'unknown')
       const limit = await db.query(
@@ -114,18 +132,14 @@ export async function onRequest({ request, env, next }: Context) {
       )
       if (limit.rows[0].attempts > 10) throw new InventoryError('locked')
     }
+    const expected = request.headers.get('X-Expected-Member') ?? undefined
+    const revision = request.headers.get('X-Inventory-Revision') ?? undefined
+    if (!post && path === '/api/inventory' && revision) {
+      const current = await currentInventory(db, token, expected, revision)
+      if (current) return current
+    }
     const result = await transaction(db, (c) =>
-      api(
-        c,
-        url,
-        post,
-        token,
-        body,
-        request.headers.get('X-Expected-Member') ?? undefined,
-        request.headers.get('X-Inventory-Revision') ?? undefined,
-        false,
-        cloud,
-      ),
+      api(c, url, post, token, body, expected, revision, false, cloud),
     )
     if (result.image)
       return new Response(new Uint8Array(result.image), {
