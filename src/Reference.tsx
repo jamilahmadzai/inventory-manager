@@ -1,9 +1,11 @@
+import { Feedback } from './Feedback.tsx'
 import { useState } from 'react'
 import { Capture } from './Capture.tsx'
 import {
   codeKey,
   findCode,
   isShared,
+  normalized,
   InventoryError,
   type Product,
   type ReferenceChange,
@@ -12,6 +14,7 @@ import type { Text } from './shared.tsx'
 
 export function Reference({
   item,
+  manage,
   items,
   t,
   save,
@@ -19,6 +22,7 @@ export function Reference({
   offline,
 }: {
   item: Product
+  manage: boolean
   items: Product[]
   t: Text
   saving: boolean
@@ -27,13 +31,26 @@ export function Reference({
 }) {
   const [busy, setBusy] = useState(false)
   const [photo, setPhoto] = useState<ReferenceChange['photo']>()
-  const [code, setCode] = useState('')
+  const [name, setName] = useState(item.name)
+  const [code, setCode] = useState(item.code ?? '')
+  const [unblock, setUnblock] = useState<string>()
   const [flag, setFlag] = useState(false)
-  const [error, setError] = useState<'conflict' | 'changed' | 'save'>()
-  const entered = code.trim()
-  const duplicate = entered && (findCode(items, entered) || isShared(items, entered))
+  const [error, setError] = useState<'conflict' | 'changed' | 'save' | 'duplicate'>()
+  const unit = flag ? '' : code.trim()
+  const codeChanged = !flag && unit !== (item.code ?? '')
+  const renamed = name.trim() !== item.name
+  const dirty = !!(photo || flag || codeChanged || renamed || unblock)
+  const others = items.filter((p) => p.id !== item.id)
+  const duplicateName = others.some((p) => normalized(p.name) === normalized(name))
+  const duplicate =
+    !!unit &&
+    (codeKey(unit) === codeKey(item.carton?.code) ||
+      findCode(others, unit) ||
+      (isShared(items, unit) && codeKey(unit) !== unblock))
   const valid =
-    !!(photo || flag || entered) &&
+    dirty &&
+    !!name.trim() &&
+    !duplicateName &&
     !duplicate &&
     !busy &&
     !saving &&
@@ -45,24 +62,50 @@ export function Reference({
       await save({
         id: item.id,
         version: item.referenceVersion ?? 0,
+        name: renamed ? name.trim() : undefined,
         photo,
-        linkCode: entered || undefined,
+        linkCode: codeChanged ? unit || null : undefined,
         markShared: flag,
+        unblockCode: unblock,
       })
     } catch (e) {
-      setError(e instanceof InventoryError ? 'changed' : 'save')
+      setError(
+        e instanceof InventoryError && e.message === 'changed'
+          ? 'changed'
+          : e instanceof InventoryError && e.message === 'duplicate'
+            ? 'duplicate'
+            : 'save',
+      )
     }
   }
   return (
     <>
-      <h2 className="ref-name">{item.name}</h2>
+      {!manage && <h2 className="ref-name">{item.name}</h2>}
       <p>
         {t(
-          'Cadrez le produit de face ou scannez son code unitaire. Le stock reste inchangé.',
-          'Photograph the front of the product or scan its individual code. Stock stays unchanged.',
+          'Les modifications ne changent ni le stock ni l’historique.',
+          'Changes here keep stock and history intact.',
         )}
       </p>
-      <fieldset disabled={saving} className="reference">
+      <fieldset
+        disabled={saving}
+        className="reference"
+        data-dirty={dirty}
+        onChange={() => {
+          if (error === 'duplicate') setError(undefined)
+        }}
+      >
+        {manage && (
+          <label>
+            {t('Nom du produit', 'Product name')}
+            <input maxLength={120} required value={name} onChange={(e) => setName(e.target.value)} />
+            {duplicateName && (
+              <small className="error" role="alert">
+                {t('Nom déjà utilisé.', 'Name already in use.')}
+              </small>
+            )}
+          </label>
+        )}
         <Capture
           t={t}
           onBusy={(v) => {
@@ -72,11 +115,11 @@ export function Reference({
           onResult={(data) => {
             setError(undefined)
             if (data.code) {
-              if (item.code && codeKey(item.code) !== codeKey(data.code)) {
+              if (item.code && (code || flag) && codeKey(item.code) !== codeKey(data.code)) {
                 setError('conflict')
                 return
               }
-              if (!item.code) setCode(data.code)
+              if (!flag) setCode(data.code)
             }
             if (data.photo && data.signature && !data.code)
               setPhoto({ photo: data.photo, signature: data.signature })
@@ -97,21 +140,12 @@ export function Reference({
             </div>
           </div>
         )}
-        {item.code ? (
-          <>
-            <strong>Code · {item.code}</strong>
-            <label className="flag">
-              <input type="checkbox" checked={flag} onChange={(e) => setFlag(e.target.checked)} />
-              {t(
-                'Ce code est commun à plusieurs produits. Le retirer et le bloquer.',
-                'Several products share this code. Unlink and block it.',
-              )}
-            </label>
-          </>
-        ) : (
+        {manage || !item.code ? (
           <label>
             {t('Code unitaire', 'Individual code')}
             <input
+              maxLength={1024}
+              disabled={flag}
               value={code}
               onChange={(e) => {
                 setCode(e.target.value)
@@ -119,11 +153,44 @@ export function Reference({
               }}
             />
             <small>
-              {t('Choisissez un code unique pour ce format.', 'Only link a code unique to this size.')}
+              {item.code
+                ? t(
+                    'Effacez le code pour le dissocier ou en scanner un autre.',
+                    'Clear the code to unlink it or scan a replacement.',
+                  )
+                : t(
+                    'Choisissez un code unique pour ce format.',
+                    'Only link a code unique to this size.',
+                  )}
             </small>
           </label>
+        ) : (
+          <strong>Code · {item.code}</strong>
         )}
-        {duplicate && (
+        {item.code && code === item.code && (
+          <label className="flag">
+            <input type="checkbox" checked={flag} onChange={(e) => setFlag(e.target.checked)} />
+            {t(
+              'Ce code est commun à plusieurs produits. Le retirer et le bloquer.',
+              'Several products share this code. Unlink and block it.',
+            )}
+          </label>
+        )}
+        {manage &&
+          item.sharedCodes?.map((value) => (
+            <button
+              key={value}
+              className="link"
+              aria-pressed={unblock === value}
+              onClick={() => setUnblock(unblock === value ? undefined : value)}
+            >
+              {unblock === value
+                ? t('Annuler le déblocage', 'Cancel unblock')
+                : t('Débloquer', 'Unblock')}{' '}
+              · {value}
+            </button>
+          ))}
+        {(duplicate || error === 'duplicate') && (
           <p role="alert" className="error">
             {t(
               'Code partagé ou déjà attribué. Vérifiez le format.',
@@ -131,8 +198,8 @@ export function Reference({
             )}
           </p>
         )}
-        {error && (
-          <p role="alert" className="error">
+        {error && error !== 'duplicate' && (
+          <Feedback>
             {error === 'conflict'
               ? t(
                   'Code différent. Choisissez une photo de face sans code visible.',
@@ -141,7 +208,7 @@ export function Reference({
               : error === 'changed'
                 ? t('Produit modifié. Rouvrez sa fiche.', 'Product changed. Reopen its details.')
                 : t('Enregistrement impossible. Réessayez.', 'Unable to save. Try again.')}
-          </p>
+          </Feedback>
         )}
         <small>
           {t(

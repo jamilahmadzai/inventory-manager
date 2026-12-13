@@ -1,3 +1,4 @@
+import { Feedback } from './Feedback.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Download, ShieldCheck } from 'lucide-react'
 import { api } from './store.ts'
@@ -109,10 +110,9 @@ export function Backup({ t }: { t: Text }) {
         </a>
       )}
       {checked && (
-        <p className="success" role="status">
-          <ShieldCheck />
+        <Feedback success>
           {t('Fichier vérifié. Aucun stock modifié.', 'File verified. Inventory unchanged.')}
-        </p>
+        </Feedback>
       )}
       <form key={String(verify)} onSubmit={submit}>
         <fieldset disabled={busy}>
@@ -171,7 +171,7 @@ export function Backup({ t }: { t: Text }) {
             </>
           )}
           {error && (
-            <p role="alert" className="error">
+            <Feedback>
               {error === 'match'
                 ? t(
                     'Vérifiez les deux phrases (16 caractères minimum).',
@@ -191,7 +191,7 @@ export function Backup({ t }: { t: Text }) {
                         'Vérifiez le fichier, le magasin et la phrase secrète.',
                         'Check the file, shop and passphrase.',
                       )}
-            </p>
+            </Feedback>
           )}
           <button className="secondary">
             {busy

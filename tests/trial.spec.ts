@@ -1,4 +1,5 @@
-import { test, expect, uploadPhoto, testImages } from './local.ts'
+import { randomUUID } from 'node:crypto'
+import { test, expect, uploadPhoto, testImages, post } from './local.ts'
 import type { Page } from '@playwright/test'
 test.beforeEach(async ({ page }) => testImages(page))
 const click = (p: Page, name: string | RegExp) =>
@@ -73,17 +74,25 @@ test('empty first delivery, language, fresh photo, sale, history, restock', asyn
   await click(page, 'Ajouter 24 unités')
   await expect(page.getByRole('status')).toContainText('143 en stock')
 })
-test('unit and case EAN linked, no carton sale, no overselling', async ({ page }) => {
-  await click(page, 'Ajouter')
-  await upload(page, 'bottle')
-  await expect(page.locator('.code')).toHaveText('0200000000011')
-  await page.getByLabel('Nom du produit').fill('500 ml')
-  await page.getByLabel('Quantité reçue').fill('1')
-  await page.getByLabel('Prix unitaire (€)').fill('6,5')
-  await page.locator('summary').click()
-  await page.getByLabel('Code carton').fill('0200000000028')
-  await page.getByLabel('Unités par carton').fill('24')
-  await click(page, 'Ajouter 1 unité')
+test('existing unit and case EAN, no carton sale, no overselling', async ({ page, baseURL }) => {
+  const create = {
+    name: '500 ml',
+    code: '0200000000011',
+    cents: 650,
+    carton: { code: '0200000000028', units: 24 },
+  }
+  expect(
+    (
+      await post(page.request, baseURL!, 'stock', {
+        mode: 'receive',
+        key: randomUUID(),
+        quantity: 1,
+        target: { create },
+      })
+    ).status(),
+  ).toBe(200)
+  await page.reload()
+  await expect(page.locator('.product b')).toHaveText('1')
   await click(page, 'Ajouter')
   await upload(page, 'carton')
   await page.getByLabel('Cartons reçus').fill('5')

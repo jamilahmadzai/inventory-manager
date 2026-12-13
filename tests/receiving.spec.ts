@@ -17,29 +17,36 @@ async function open(p: Page) {
 }
 const unit = '0200000000011'
 const carton = '0200000000028'
-test('first delivery in cases, both codes, next receipt and preserved price', async ({ page }, info) => {
+test('existing cases support both codes, next receipt and preserved price', async ({
+  page,
+  baseURL,
+}, info) => {
+  const create = { name: 'Oil 500 ml', code: unit, cents: 650, carton: { code: carton, units: 24 } }
+  expect(
+    (
+      await post(page.request, baseURL!, 'stock', {
+        mode: 'receive',
+        key: randomUUID(),
+        quantity: 24,
+        target: { create },
+      })
+    ).status(),
+  ).toBe(200)
   await open(page)
   await upload(page, 'bottle')
-  await page.getByLabel('Product name').fill('Oil 500 ml')
-  await page.locator('summary').click()
-  await page.locator('details input[type=file]').setInputFiles('tests/samples/carton.png')
-  await expect(page.getByLabel('Case code')).toHaveValue(carton)
-  await expect(page.getByRole('alert')).toContainText('at least 2')
-  await page.getByLabel('Units per case').fill('24')
+  await expect(page.locator('summary')).toHaveCount(0)
   await page.getByLabel('Units received').fill('1')
   await click(page, 'Cases × 24')
   await expect(page.getByLabel('Cases received')).toHaveValue('')
-  await page.getByLabel('Cases received').fill('5')
-  await page.getByLabel('Unit price (€)').fill('6,50')
-  await expect(page.getByText('5 × 24 = 120 units')).toBeVisible()
-  await expect(page.getByText('Total · €780.00')).toBeVisible()
-  await page.locator('summary').click()
+  await page.getByLabel('Cases received').fill('4')
+  await expect(page.getByText('4 × 24 = 96 units')).toBeVisible()
+  await expect(page.getByText('Total · €624.00')).toBeVisible()
   await expect(page.locator('.balance b')).toHaveText('120')
   await expect(page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).resolves.toBe(
     true,
   )
   await page.screenshot({ path: '.cache/' + info.project.name + '-cases.png', fullPage: true })
-  await click(page, 'Add 120 units')
+  await click(page, 'Add 96 units')
   await expect(page.getByRole('status')).toContainText('120 in stock')
   await page.screenshot({ path: '.cache/' + info.project.name + '-received.png', fullPage: true })
   await click(page, 'Add another product')
@@ -56,10 +63,10 @@ test('first delivery in cases, both codes, next receipt and preserved price', as
   await click(page, 'Add 24 units')
   await expect(page.locator('.product b')).toHaveText('144')
   const [item] = await read(page)
-  expect(item.history.map((m) => m.delta)).toEqual([24, 120])
+  expect(item.history.map((m) => m.delta)).toEqual([24, 96, 24])
   expect(item.cents).toBe(650)
 })
-test('offer existing product, prevent duplicate names and codes, link a case on restock', async ({
+test('offer existing product, prevent duplicates and restock without optional case setup', async ({
   page,
   baseURL,
 }, info) => {
@@ -87,24 +94,25 @@ test('offer existing product, prevent duplicate names and codes, link a case on 
   await page.screenshot({ path: '.cache/' + info.project.name + '-duplicates.png', fullPage: true })
   await page.getByLabel('Product name').fill('Coffee 250 g')
   await expect(page.locator('footer button')).toBeEnabled()
-  await page.locator('summary').click()
-  await page.getByLabel('Individual code').fill(unit)
-  await expect(page.locator('footer button')).toBeDisabled()
+  await page.getByLabel('Product name').fill('Café 500 g')
   await page.locator('.matches .product').click()
   await expect(page.getByText('€4.20 per item · 8 in stock')).toBeVisible()
-  await page.locator('summary').click()
-  await page.getByLabel('Case code').fill(carton)
-  await page.getByLabel('Units per case').fill('24')
-  await click(page, 'Cases × 24')
-  await page.getByLabel('Cases received').fill('2')
+  await expect(page.locator('summary')).toHaveCount(0)
+  await page.getByLabel('Units received').fill('48')
   await click(page, 'Add 48 units')
   await expect(page.locator('.product b')).toHaveText('56')
-  await click(page, 'Add another product')
-  await upload(page, 'carton')
-  await expect(page.getByLabel('Cases received')).toBeVisible()
-  await click(page, 'Back')
+  expect(
+    (
+      await send({
+        mode: 'receive',
+        key: randomUUID(),
+        quantity: 1,
+        target: { create: { name: 'Duplicate', cents: 100, code: unit } },
+      })
+    ).status(),
+  ).toBe(409)
   const [item] = await read(page)
-  expect(item.carton).toEqual({ units: 24, code: carton })
+  expect(item.carton).toBeUndefined()
   expect(item.history).toHaveLength(2)
   const target = { id: key, expectedCount: 56, cents: 420, referenceVersion: item.referenceVersion }
   expect(

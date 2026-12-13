@@ -1,0 +1,34 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { CheckCircle2, CircleAlert } from 'lucide-react'
+import type { Text } from './shared.tsx'
+
+export function Feedback({ success = false, children }: { success?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest' })
+  }, [success])
+  return (
+    <p ref={ref} className={success ? 'success' : 'error'} role={success ? 'status' : 'alert'}>
+      {success ? (
+        <CheckCircle2 size={19} aria-hidden="true" />
+      ) : (
+        <CircleAlert size={19} aria-hidden="true" />
+      )}
+      <span>{children}</span>
+    </p>
+  )
+}
+
+export function Skeleton({ t, rows = 4 }: { t: Text; rows?: number }) {
+  return (
+    <div className="skeleton" role="status" aria-label={t('Chargement…', 'Loading…')}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} aria-hidden="true">
+          <i />
+          <span />
+          <i />
+        </div>
+      ))}
+    </div>
+  )
+}

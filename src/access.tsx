@@ -1,6 +1,8 @@
+import { Feedback, Skeleton } from './Feedback.tsx'
 import { lazy, Suspense, useState, useEffect, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { PackageOpen, ArrowRight } from 'lucide-react'
+import mark from '../public/inventory.svg?raw'
+import { ArrowRight } from 'lucide-react'
 import type { Member, Language } from './inventory.ts'
 import { api, bindAccount } from './store.ts'
 import './styles.css'
@@ -67,7 +69,13 @@ function Access() {
   }
   if (session?.user)
     return (
-      <Suspense fallback={<main>{t('Chargement…', 'Loading…')}</main>}>
+      <Suspense
+        fallback={
+          <main>
+            <Skeleton t={t} />
+          </main>
+        }
+      >
         <Inventory initialUser={session.user} recovered={session.recovered} />
       </Suspense>
     )
@@ -87,7 +95,12 @@ function Access() {
       </header>
       <div className="welcome">
         <span className="symbol">
-          <PackageOpen size={36} />
+          <img
+            alt=""
+            src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(mark)}
+            width="68"
+            height="68"
+          />
         </span>
         <h1 className="large">Pamir Inventory</h1>
         {session && (
@@ -136,13 +149,13 @@ function Access() {
           </form>
         )}
         {error && (
-          <p role="alert" className="error">
+          <Feedback>
             {error === 'offline'
               ? t('Serveur indisponible.', 'Server unavailable.')
               : error === 'locked'
                 ? t('Réessayez dans une minute.', 'Try again in one minute.')
                 : t('Identifiant ou mot de passe invalide.', 'Invalid username or password.')}
-          </p>
+          </Feedback>
         )}
         {!session &&
           (error ? (
@@ -150,7 +163,7 @@ function Access() {
               {t('Réessayer', 'Retry')}
             </button>
           ) : (
-            <p>{t('Chargement…', 'Loading…')}</p>
+            <Skeleton t={t} rows={2} />
           ))}
       </div>
     </main>

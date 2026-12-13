@@ -61,13 +61,18 @@ export type Product = Details & {
   count: number
   history: Movement[]
   referenceVersion?: number
+  archived?: boolean
   sharedCodes?: string[]
 }
 export type ReferenceChange = {
   id: string
   version: number
   photo?: { photo: string; signature: number[] }
-  linkCode?: string
+  name?: string
+  archived?: boolean
+  linkCode?: string | null
+  carton?: Details['carton'] | null
+  unblockCode?: string
   markShared?: boolean
 }
 export type Change = {
@@ -123,13 +128,27 @@ export function findCode(items: Product[], code: string) {
     : undefined
 }
 
+export function searchName(name: string) {
+  return normalized(name).normalize('NFD').replace(/\p{M}/gu, '')
+}
+
+export function searchProducts(items: Product[], query: string) {
+  const text = query.trim()
+  if (!text) return items
+  const name = searchName(text)
+  const exact = findCode(items, text)
+  return items.filter(
+    (p) =>
+      p === exact ||
+      (name && searchName(p.name).includes(name)) ||
+      p.code?.includes(text) ||
+      p.carton?.code.includes(text),
+  )
+}
+
 // A similar name is a prompt for the person receiving stock, never an automatic match.
 export function similarNames(items: Product[], name: string) {
-  const fold = (s: string) =>
-    normalized(s)
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '')
-      .replace(/[^\p{L}\p{N}]+/gu, '')
+  const fold = (s: string) => searchName(s).replace(/[^\p{L}\p{N}]+/gu, '')
   const query = fold(name)
   if (query.length < 3) return []
   return items
@@ -141,25 +160,79 @@ export function similarNames(items: Product[], name: string) {
 }
 
 // A reference edit never writes a stock balance or creates a movement.
-export function updateReference(items: Product[], change: ReferenceChange): Product[] {
+export function updateReference(
+  items: Product[],
+  change: ReferenceChange,
+  role: Role = 'staff',
+): Product[] {
   const product = items.find((p) => p.id === change.id)
   if (!product || (product.referenceVersion ?? 0) !== change.version) throw new InventoryError('changed')
-  const code = change.linkCode?.trim()
-  if (code && (product.code || findCode(items, code) || isShared(items, code)))
-    throw new InventoryError('duplicate')
-  if (!code && !change.photo && !change.markShared) throw new InventoryError('invalid')
-  if (change.markShared && !product.code) throw new InventoryError('invalid')
-  if (change.photo && (!change.photo.photo || change.photo.signature.length !== 300))
-    throw new InventoryError('invalid')
+  const { name, linkCode, carton, markShared, unblockCode, archived, photo } = change
+  const privileged =
+    name !== undefined ||
+    carton !== undefined ||
+    archived !== undefined ||
+    unblockCode !== undefined ||
+    (linkCode !== undefined && (product.code || linkCode === null))
+  if (privileged && !canAmend(role)) throw new InventoryError('forbidden')
+  const edit =
+    name !== undefined ||
+    carton !== undefined ||
+    linkCode !== undefined ||
+    markShared ||
+    unblockCode ||
+    photo
   const updated = { ...product, referenceVersion: change.version + 1 }
-  if (change.markShared && product.code) {
-    updated.sharedCodes = [...(product.sharedCodes ?? []), codeKey(product.code)!]
-    delete updated.code
-  }
-  if (code) updated.code = code
-  if (change.photo) {
-    updated.photo = change.photo.photo
-    updated.signature = change.photo.signature
+  if (archived !== undefined) {
+    if (edit || archived === !!product.archived) throw new InventoryError('invalid')
+    updated.archived = archived
+  } else {
+    if (product.archived) throw new InventoryError('changed')
+    if (!edit) throw new InventoryError('invalid')
+    if (name !== undefined) {
+      if (!name.trim()) throw new InventoryError('invalid')
+      updated.name = name.trim()
+    }
+    if (unblockCode) {
+      const key = codeKey(unblockCode)
+      if (!product.sharedCodes?.includes(key!)) throw new InventoryError('changed')
+      updated.sharedCodes = product.sharedCodes.filter((c) => c !== key)
+    }
+    if (markShared) {
+      if (!product.code || linkCode !== undefined) throw new InventoryError('invalid')
+      updated.sharedCodes = [...(updated.sharedCodes ?? []), codeKey(product.code)!]
+      delete updated.code
+    } else if (linkCode === null) delete updated.code
+    else if (linkCode !== undefined) {
+      if (!linkCode.trim()) throw new InventoryError('invalid')
+      updated.code = linkCode.trim()
+    }
+    if (carton === null) delete updated.carton
+    else if (carton) {
+      if (
+        (!updated.code && !product.carton) ||
+        !carton.code.trim() ||
+        !Number.isSafeInteger(carton.units) ||
+        carton.units < 2
+      )
+        throw new InventoryError('invalid')
+      updated.carton = { ...carton, code: carton.code.trim() }
+    }
+    if (photo) {
+      if (!photo.photo || photo.signature.length !== 300) throw new InventoryError('invalid')
+      updated.photo = photo.photo
+      updated.signature = photo.signature
+    }
+    const others = items.filter((p) => p.id !== product.id)
+    if (
+      others.some((p) => normalized(p.name) === normalized(updated.name)) ||
+      (updated.carton && codeKey(updated.carton.code) === codeKey(updated.code))
+    )
+      throw new InventoryError('duplicate')
+    for (const code of [updated.code, updated.carton?.code]) {
+      if (code && (findCode(others, code) || isShared(others, code) || isShared([updated], code)))
+        throw new InventoryError('duplicate')
+    }
   }
   return items.map((p) => (p.id === product.id ? updated : p))
 }
@@ -222,6 +295,7 @@ export function apply(items: Product[], change: Change, at: number): Product[] {
     const current = items.find((p) => p.id === target.id)
     if (
       !current ||
+      current.archived ||
       current.count !== target.expectedCount ||
       current.cents !== target.cents ||
       (current.referenceVersion ?? 0) !== (target.referenceVersion ?? 0)

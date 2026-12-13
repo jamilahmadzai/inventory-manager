@@ -14,6 +14,7 @@ const detail = z.strictObject({
   carton: carton.optional(),
   signature: grid.optional(),
   referenceVersion: z.int().nonnegative().optional(),
+  archived: z.boolean().optional(),
   sharedCodes: z.array(code).optional(),
 })
 function check(ok: unknown): asserts ok {

@@ -47,13 +47,17 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
     await click(staff, 'Add')
     await uploadPhoto(staff)
     await staff.getByLabel('Product name').fill('Oil 500 ml')
-    await staff.locator('summary').click()
-    await staff.getByLabel('Individual code').fill('0200000000011')
     await staff.getByLabel('Units received').fill('120')
     await staff.getByLabel('Unit price (€)').fill('6.50')
     await click(staff, 'Add 120 units')
     await expect(manager.locator('.product b')).toHaveText('120')
-    await click(staff, 'Add another product')
+    await staff.locator('.product').click()
+    await click(staff, 'Photo and code')
+    await staff.getByLabel('Individual code').fill('0200000000011')
+    await click(staff, 'Save changes')
+    await expect(staff.getByText('Product updated')).toBeVisible()
+    await click(staff, 'Back')
+    await click(staff, 'Add')
     const bottle = () =>
       staff.locator('input[type=file]').last().setInputFiles('tests/samples/bottle.png')
     await bottle()
@@ -81,7 +85,10 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
     await expect(staff.getByRole('button', { name: /Reverse/ })).toHaveCount(0)
     const sales = manager.locator('.movement').filter({ hasText: 'Sold · -1' })
     await expect(sales).toHaveCount(2)
-    for (const i of [0, 1]) await expect(sales.nth(i)).toContainText('Total · €6.50')
+    for (const i of [1, 0]) {
+      await sales.nth(i).locator('.movement-summary').click()
+      await expect(sales.nth(i).getByText('Total · €6.50')).toBeVisible()
+    }
     await sales.first().getByRole('button', { name: 'Reverse sale' }).click()
     await expect(manager.locator('.balance strong')).toHaveText('142 → 143')
     await expect(manager.locator('footer button')).toBeDisabled()
@@ -95,12 +102,13 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
     for (const p of [staff, manager]) {
       await expect(p.getByText('€6.90 · 143 in stock')).toBeVisible()
       await expect(p.locator('.movement b')).toHaveText(['143', '142', '142', '143', '144', '120'])
-      await expect(p.locator('.movement').first()).toContainText('Added · +1')
-      await expect(p.locator('.movement').first()).toContainText('Reversal · Accidental sale')
+      await expect(p.locator('.movement').first()).toContainText('Reversal · +1')
+      await p.locator('.movement-summary').first().click()
+      await expect(p.getByText('Reason · Accidental sale')).toBeVisible()
       await expect(p.locator('.movement').first()).toContainText('Accidental sale')
       await expect(p.locator('.movement').first()).toContainText('€6.50')
     }
-    await expect(manager.getByRole('button', { name: 'Reverse sale' })).toHaveCount(1)
+    await expect(manager.getByRole('button', { name: 'Reverse sale' })).toHaveCount(0)
     await click(manager, 'View original')
     await expect(sales.first()).toBeFocused()
     await click(manager, 'Reversed · View details')
@@ -190,6 +198,7 @@ test('offline stock stays visible, edits pause, reconnect and focus refresh the 
   for (const name of ['Sell', 'Add'])
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled()
   await page.locator('.product').click()
+  await page.locator('.movement-summary').first().click()
   await expect(page.getByRole('button', { name: 'Reverse delivery' })).toBeDisabled()
   await click(page, 'Back')
   const deliver = async (count: number) =>
@@ -238,6 +247,7 @@ test('a pending reversal can be reopened and safely resolved after a lost reply'
   await page.goto('/')
   await switchHomeToEnglish(page)
   await page.locator('.product').click()
+  await page.locator('.movement-summary').first().click()
   await click(page, 'Reverse correction')
   await page.getByLabel('Reason for reversal').fill('Found the items')
   await page.route('**/api/commit', (route) => route.abort(), { times: 1 })
@@ -288,6 +298,7 @@ test('two reviewers see a stale balance, reconfirm, and only one can reverse the
     await Promise.all(
       reviewers.map(async (reviewer) => {
         await reviewer.locator('.product').click()
+        await reviewer.locator('.movement-summary').filter({ hasText: 'Sold' }).first().click()
         await click(reviewer, 'Reverse sale')
         await reviewer.getByLabel('Reason for reversal').fill('Duplicate sale')
         await expect(reviewer.locator('.balance')).toContainText('9 → 10')

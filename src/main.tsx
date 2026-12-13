@@ -10,12 +10,13 @@ import {
   type Product,
   type Language,
   type Change,
-  codeKey,
-  normalized,
+  searchProducts,
+  type ReferenceChange,
   money,
 } from './inventory.ts'
 import { api, sync, type Snapshot } from './store.ts'
 import { useInstall } from './Install.tsx'
+import { Skeleton, Feedback } from './Feedback.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
 import { Team, roleLabel } from './Team.tsx'
 import { Amend, type BulkMode } from './Amend.tsx'
@@ -35,7 +36,16 @@ type Screen =
   | { page: 'details'; item: Product; updated?: boolean; reversed?: boolean }
   | { page: 'reference'; item: Product }
   | { page: 'identify'; mode: Mode; previousCode?: string }
-  | { page: 'entry'; mode: Mode; selection: Selection }
+  | { page: 'entry'; mode: Mode; selection: Selection; fromDetails?: boolean }
+
+function hasDraft() {
+  if (document.querySelector('[data-dirty="true"]')) return true
+  return Array.from(document.querySelectorAll<HTMLInputElement>('.team form input')).some((field) =>
+    field.type === 'radio' || field.type === 'checkbox'
+      ? field.checked !== field.defaultChecked
+      : field.value !== field.defaultValue,
+  )
+}
 
 export default function App({ initialUser, recovered }: { initialUser: Member; recovered?: boolean }) {
   const installation = useInstall()
@@ -52,6 +62,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   const [screen, setScreen] = useState<Screen>({ page: 'home' })
+  const [archived, setArchived] = useState(false)
+  const [archiveError, setArchiveError] = useState(false)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState<{ id: string; received: boolean }>()
   const noted = items.find((p) => p.id === notice?.id)
@@ -131,11 +143,65 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       const id = next.item.id
       next = { ...next, item: latest.current?.items?.find((p) => p.id === id) ?? next.item }
     }
+    setArchiveError(false)
     setNotice(undefined)
     setScreen(next)
   }
+  function canLeave() {
+    return (
+      !saving &&
+      (!hasDraft() ||
+        window.confirm(t('Abandonner les modifications non enregistrées ?', 'Discard unsaved changes?')))
+    )
+  }
+  function back() {
+    if (!canLeave()) return false
+    if (screen.page === 'reference' || screen.page === 'amend' || screen.page === 'reverse')
+      go({ page: 'details', item: screen.item })
+    else if (screen.page === 'entry' && screen.fromDetails && screen.selection.item)
+      go({ page: 'details', item: screen.selection.item })
+    else {
+      go({ page: 'home' })
+      return true
+    }
+    return false
+  }
+  // One same-document history entry handles phone Back without storing private form data.
+  useEffect(() => {
+    if (screen.page === 'home' || pending) {
+      // Reuse the entry on the next visit. An automatic history.back() here can cancel a reload.
+      if (!history.state?.inventoryPage) return
+      const skipEntry = () => {
+        if (!history.state?.inventoryPage) history.back()
+      }
+      window.addEventListener('popstate', skipEntry, { once: true })
+      return () => window.removeEventListener('popstate', skipEntry)
+    }
+    function arm() {
+      if (!history.state?.inventoryPage) history.pushState({ inventoryPage: true }, '')
+    }
+    arm()
+    function pop() {
+      if (!history.state?.inventoryPage) {
+        if (!back()) arm()
+      }
+    }
+    function unload(event: BeforeUnloadEvent) {
+      if (hasDraft() || saving) {
+        event.preventDefault()
+        event.returnValue = true
+      }
+    }
+    window.addEventListener('popstate', pop)
+    window.addEventListener('beforeunload', unload)
+    return () => {
+      window.removeEventListener('popstate', pop)
+      window.removeEventListener('beforeunload', unload)
+    }
+  }, [screen, saving, lang, pending])
   function confirmed(data: Snapshot, key: string, saved = true) {
     refresh(data)
+    setArchived(false)
     setQuery('')
     const item = data.items?.find((p) => p.history.some((m) => m.key === key))
     if (saved && !item) throw new InventoryError('offline')
@@ -150,7 +216,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         screen.page === 'entry' &&
         event?.kind === 'sell' &&
         !pending &&
-        data.items?.some((p) => p.count > 0)
+        data.items?.some((p) => !p.archived && p.count > 0)
           ? screen.selection.scannedCode
           : undefined
       setScreen(previousCode ? { page: 'identify', mode: 'sell', previousCode } : { page: 'home' })
@@ -209,14 +275,52 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const add = t('Ajouter', 'Add')
   const sell = t('Vendre', 'Sell')
   const start = (mode: Mode) => go({ page: 'identify', mode })
-  const matches = items.filter(
-    (p) =>
-      normalized(p.name).includes(normalized(query)) ||
-      codeKey(p.code) === codeKey(query.trim()) ||
-      codeKey(p.carton?.code) === codeKey(query.trim()) ||
-      p.code?.includes(query.trim()) ||
-      p.carton?.code.includes(query.trim()),
+  const manage = canAmend(user.role)
+  const editLabel = manage
+    ? t('Modifier le produit', 'Edit product')
+    : t('Photo et code', 'Photo and code')
+  const archiveCount = items.filter((p) => p.archived).length
+  const showingArchive = archived && !!archiveCount
+  const matches = searchProducts(
+    items.filter((p) => !!p.archived === showingArchive),
+    query,
   )
+  async function saveReference(change: ReferenceChange) {
+    if (writing.current) return
+    writing.current = true
+    setSaving(true)
+    try {
+      const data = await sync(latest.current, 'reference', change)
+      refresh(data)
+      if (change.archived !== undefined) setArchived(false)
+      if (change.name || change.archived !== undefined || change.linkCode !== undefined) setQuery('')
+      go({ page: 'details', item: data.items!.find((p) => p.id === change.id)!, updated: true })
+    } finally {
+      writing.current = false
+      setSaving(false)
+    }
+  }
+  async function toggleArchive(item: Product) {
+    if (
+      !item.archived &&
+      !window.confirm(
+        t(
+          'Archiver « ' +
+            item.name +
+            ' » ? Le stock (' +
+            item.count +
+            ') et l’historique seront conservés.',
+          'Archive “' + item.name + '”? Stock (' + item.count + ') and history will be kept.',
+        ),
+      )
+    )
+      return
+    try {
+      await saveReference({ id: item.id, version: item.referenceVersion ?? 0, archived: !item.archived })
+    } catch {
+      setArchiveError(true)
+    }
+  }
   const bulkLabel = (mode: BulkMode) =>
     mode === 'add' ? t('Ajout en lot', 'Bulk add') : t('Retrait en lot', 'Bulk remove')
   const title =
@@ -231,7 +335,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
               ? bulkLabel(screen.bulk)
               : t('Prix et stock', 'Price and stock')
             : screen.page === 'reference'
-              ? t('Photo et code', 'Photo and code')
+              ? editLabel
               : screen.page === 'details'
                 ? t('Produit', 'Product')
                 : screen.mode === 'sell'
@@ -259,9 +363,11 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     <footer className="pair">
       <button
         className="secondary"
-        disabled={failed}
+        disabled={failed || saving}
         onClick={() =>
-          item ? go({ page: 'entry', mode: 'receive', selection: { item } }) : start('receive')
+          item
+            ? go({ page: 'entry', mode: 'receive', selection: { item }, fromDetails: true })
+            : start('receive')
         }
       >
         <ArrowDownToLine />
@@ -269,8 +375,14 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       </button>
       <button
         className="primary"
-        disabled={failed || (item ? item.count === 0 : items.every((p) => !p.count))}
-        onClick={() => (item ? go({ page: 'entry', mode: 'sell', selection: { item } }) : start('sell'))}
+        disabled={
+          failed || saving || (item ? item.count === 0 : items.every((p) => p.archived || !p.count))
+        }
+        onClick={() =>
+          item
+            ? go({ page: 'entry', mode: 'sell', selection: { item }, fromDetails: true })
+            : start('sell')
+        }
       >
         <ArrowUpFromLine />
         {sell}
@@ -279,23 +391,15 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   )
 
   return (
-    <main className={screen.page === 'details' ? 'details-page' : undefined}>
+    <main key={screen.page} className={screen.page === 'details' ? 'details-page screen' : 'screen'}>
       <header>
         {screen.page !== 'home' && (
-          <button
-            className="icon"
-            disabled={saving}
-            aria-label={t('Retour', 'Back')}
-            onClick={() =>
-              go(
-                screen.page === 'reference' || screen.page === 'amend' || screen.page === 'reverse'
-                  ? { page: 'details', item: screen.item }
-                  : { page: 'home' },
-              )
-            }
-          >
+          <button className="icon" disabled={saving} aria-label={t('Retour', 'Back')} onClick={back}>
             <ChevronLeft />
           </button>
+        )}
+        {screen.page === 'home' && (
+          <img className="brand" src="/inventory.svg" alt="" width="44" height="44" />
         )}
         <h1 className={screen.page === 'home' ? 'large' : ''} tabIndex={-1} ref={heading}>
           {title}
@@ -332,7 +436,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       {screen.page === 'home' && (
         <>
           {!ready ? (
-            <p role="status">{t('Chargement…', 'Loading…')}</p>
+            <Skeleton t={t} />
           ) : (
             <>
               {noted && !failed && (
@@ -346,7 +450,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                       {t('Ajouter un autre produit', 'Add another product')}
                     </button>
                   ) : (
-                    items.some((p) => p.count > 0) && (
+                    items.some((p) => !p.archived && p.count > 0) && (
                       <button className="link" onClick={() => start('sell')}>
                         <ArrowUpFromLine size={20} />
                         {t('Vente suivante', 'Next sale')}
@@ -357,6 +461,19 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
               )}
               {items.length ? (
                 <>
+                  {!!archiveCount && (
+                    <button
+                      className="link"
+                      onClick={() => {
+                        setArchived(!showingArchive)
+                        setQuery('')
+                      }}
+                    >
+                      {showingArchive
+                        ? t('Voir les produits actifs', 'Show active products')
+                        : t('Produits archivés', 'Archived products') + ' (' + archiveCount + ')'}
+                    </button>
+                  )}
                   <label className="search">
                     <Search />
                     <input
@@ -368,7 +485,11 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                     />
                   </label>
                   <div className="between">
-                    <h2>{t('Produits', 'Products')}</h2>
+                    <h2>
+                      {showingArchive
+                        ? t('Produits archivés', 'Archived products')
+                        : t('Produits', 'Products')}
+                    </h2>
                     <small>{t('En stock', 'In stock')}</small>
                   </div>
                   {matches.map((item) => (
@@ -393,7 +514,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                   </p>
                 </section>
               )}
-              {actions()}
+              {!showingArchive && actions()}
             </>
           )}
         </>
@@ -427,7 +548,9 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           save={save}
           saving={saving}
           offline={failed}
-          cancel={() => start(screen.mode)}
+          cancel={() => {
+            if (canLeave()) start(screen.mode)
+          }}
         />
       )}
       {screen.page === 'reference' && (
@@ -437,27 +560,23 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           items={items}
           saving={saving}
           offline={failed}
-          save={async (change) => {
-            setSaving(true)
-            try {
-              const data = await sync(latest.current, 'reference', change)
-              refresh(data)
-              go({ page: 'details', item: data.items!.find((p) => p.id === change.id)!, updated: true })
-            } finally {
-              setSaving(false)
-            }
-          }}
+          manage={manage}
+          save={saveReference}
         />
       )}
       {screen.page === 'details' && (
         <>
-          <div className="hero">
-            <Photo item={screen.item} />
+          <div className={screen.item.photo ? 'product-heading' : 'product-heading no-photo'}>
+            <div className={screen.item.photo ? 'hero' : 'thumb'}>
+              <Photo item={screen.item} />
+            </div>
+            <div>
+              <h2>{screen.item.name}</h2>
+              <p>
+                {money(screen.item.cents, lang)} · {screen.item.count} {t('en stock', 'in stock')}
+              </p>
+            </div>
           </div>
-          <h2>{screen.item.name}</h2>
-          <p>
-            {money(screen.item.cents, lang)} · {screen.item.count} {t('en stock', 'in stock')}
-          </p>
           {screen.item.code && <small>Code · {screen.item.code}</small>}
           {screen.item.carton && (
             <small>
@@ -472,49 +591,74 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                 : t('Fiche mise à jour', 'Product updated')}
             </p>
           )}
-          {canAmend(user.role) && (
-            <div className="pair bulk-actions">
-              {(['add', 'remove'] as const).map((bulk) => (
-                <button
-                  key={bulk}
-                  className="secondary"
-                  disabled={failed || (bulk === 'remove' && !screen.item.count)}
-                  onClick={() => go({ page: 'amend', item: screen.item, bulk })}
-                >
-                  {bulkLabel(bulk)}
-                </button>
-              ))}
-            </div>
+          {screen.item.archived && <strong>{t('Produit archivé', 'Archived product')}</strong>}
+          {archiveError && (
+            <Feedback>
+              {t(
+                'Échec de la mise à jour. Vérifiez la fiche et réessayez.',
+                'Update failed. Review the product and retry.',
+              )}
+            </Feedback>
           )}
-          <div className={canAmend(user.role) ? 'pair' : undefined}>
+          {!screen.item.archived && (
+            <>
+              {actions(screen.item)}
+              {manage && (
+                <div className="pair bulk-actions">
+                  {(['add', 'remove'] as const).map((bulk) => (
+                    <button
+                      key={bulk}
+                      className="secondary"
+                      disabled={failed || saving || (bulk === 'remove' && !screen.item.count)}
+                      onClick={() => go({ page: 'amend', item: screen.item, bulk })}
+                    >
+                      {bulkLabel(bulk)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className={manage ? 'pair product-tools' : 'product-tools'}>
+                <button
+                  className="link"
+                  disabled={failed || saving}
+                  onClick={() => go({ page: 'reference', item: screen.item })}
+                >
+                  {editLabel}
+                </button>
+                {canAmend(user.role) && (
+                  <button
+                    className="link"
+                    disabled={failed || saving}
+                    onClick={() => go({ page: 'amend', item: screen.item })}
+                  >
+                    {t('Prix et stock', 'Price and stock')}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {manage && (
             <button
-              className="link"
-              disabled={failed}
-              onClick={() => go({ page: 'reference', item: screen.item })}
+              className="link archive-action"
+              disabled={failed || saving}
+              onClick={() => toggleArchive(screen.item)}
             >
-              {t('Photo et code', 'Photo and code')}
+              {screen.item.archived
+                ? t('Restaurer le produit', 'Restore product')
+                : t('Archiver le produit', 'Archive product')}
             </button>
-            {canAmend(user.role) && (
-              <button
-                className="link"
-                disabled={failed}
-                onClick={() => go({ page: 'amend', item: screen.item })}
-              >
-                {t('Prix et stock', 'Price and stock')}
-              </button>
-            )}
-          </div>
+          )}
           <History
             {...ui}
+            key={screen.item.id}
             item={screen.item}
-            disabled={failed}
+            disabled={failed || saving}
             reverse={
-              canAmend(user.role)
+              manage && !screen.item.archived && !saving
                 ? (event) => go({ page: 'reverse', item: screen.item, event })
                 : undefined
             }
           />
-          {actions(screen.item)}
         </>
       )}
       {screen.page === 'reverse' &&

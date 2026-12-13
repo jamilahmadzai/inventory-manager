@@ -54,7 +54,11 @@ const change = z.strictObject({
 const reference = z.strictObject({
   id: z.uuid(),
   version: count,
-  linkCode: code.optional(),
+  linkCode: code.nullable().optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  carton: carton.nullable().optional(),
+  archived: z.boolean().optional(),
+  unblockCode: code.optional(),
   markShared: z.boolean().optional(),
   photo: z.strictObject({ photo: jpeg, signature: grid }).optional(),
 })
@@ -201,7 +205,7 @@ export async function writeStock(
   if (path === '/api/reference') {
     const edit = reference.parse(body)
     changedId = edit.id
-    const product = updateReference(items, edit).find((p) => p.id === edit.id)!
+    const product = updateReference(items, edit, user.role).find((p) => p.id === edit.id)!
     const { id, photo, history, count, cents, ...rest } = product
     await c.query(
       'UPDATE products SET details=$1,photo=coalesce($2,photo),photo_digest=coalesce($3,photo_digest),photo_bytes=coalesce($4,photo_bytes) WHERE id=$5',
@@ -223,7 +227,12 @@ export async function writeStock(
       originalCents: number | undefined
     if ('kind' in command) {
       const current = items.find((p) => p.id === command.id)
-      if (!current || current.count !== command.count || current.cents !== command.cents)
+      if (
+        !current ||
+        current.archived ||
+        current.count !== command.count ||
+        current.cents !== command.cents
+      )
         throw new InventoryError('changed')
       id = current.id
       price = current.cents

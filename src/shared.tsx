@@ -25,13 +25,25 @@ export function ProductRow({
   choose: () => void
   disabled?: boolean
 }) {
+  // Keep the pack size at the end visible even when the middle of a long name is clipped.
+  const tail =
+    item.name.length > 44
+      ? (item.name.match(/\s+\S.{0,13}$/u)?.[0] ?? Array.from(item.name).slice(-8).join(''))
+      : ''
   return (
     <button type="button" className="product" onClick={choose} disabled={disabled}>
       <span className="thumb">
         <Photo item={item} lazy />
       </span>
       <span>
-        <strong>{item.name}</strong>
+        {tail ? (
+          <strong className="long-name" title={item.name}>
+            <span>{item.name.slice(0, -tail.length)}</span>
+            {tail}
+          </strong>
+        ) : (
+          <strong>{item.name}</strong>
+        )}
         <small>
           {money(item.cents, lang)} {t('l’unité', 'per item')}
         </small>

@@ -13,6 +13,7 @@ const status = async (p: Page) => (await p.request.get('/api/backup')).json()
 async function panel(page: Page) {
   await page.goto('/')
   await openAccount(page)
+  await click(page, 'Settings')
   await page.getByText('Encrypted backup', { exact: true }).click()
 }
 async function download(page: Page, phrase: string) {
@@ -94,7 +95,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
     original: sale,
     reason: 'Duplicate',
   })
-  const snapshot = await send('adjust', {
+  await send('adjust', {
     id,
     kind: 'correction',
     key: randomUUID(),
@@ -103,6 +104,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
     value: 115,
     reason: 'Damaged',
   })
+  const snapshot = await send('reference', { id, version: 0, archived: true })
   const pending = randomUUID()
   await send('prepare', {
     mode: 'sell',
@@ -168,7 +170,8 @@ test('admin creates, verifies and restores an independent encrypted copy with st
     return canvas.toDataURL('image/jpeg')
   })
   expect(changed === image).toBe(false)
-  await send('reference', { id, version: 0, photo: { photo: changed, signature: Array(300).fill(100) } })
+  await send('reference', { id, version: 1, archived: false })
+  await send('reference', { id, version: 2, photo: { photo: changed, signature: Array(300).fill(100) } })
   await click(page, 'New backup')
   await page.getByLabel('Previous backup').setInputFiles(second)
   await page.getByLabel('Backup passphrase').fill(phrase)
@@ -239,16 +242,25 @@ test('admin creates, verifies and restores an independent encrypted copy with st
       expect((await sendCopy('login', replacement)).status()).toBe(200)
       await restored.goto('/')
       await expect(restored.getByText('Copie restaurée')).toBeVisible()
+      await click(restored, 'Produits archivés (1)')
       await expect(restored.locator('.product b')).toHaveText('115')
       await restored.locator('.product').click()
       await expect(restored.locator('.movement')).toHaveCount(5)
+      await expect(restored.getByRole('button', { name: 'Restaurer le produit' })).toHaveCount(0)
+      expect((await sendCopy('login', newAdmin)).status()).toBe(200)
+      await restored.reload()
+      await click(restored, 'Produits archivés (1)')
+      await restored.locator('.product').click()
+      await click(restored, 'Restaurer le produit')
+      await expect(restored.getByText('Fiche mise à jour')).toBeVisible()
+      expect((await sendCopy('login', replacement)).status()).toBe(200)
       expect(
         (
           await sendCopy('stock', {
             mode: 'sell',
             key: randomUUID(),
             quantity: 1,
-            target: { id, cents: 690, expectedCount: 115 },
+            target: { id, cents: 690, expectedCount: 115, referenceVersion: 2 },
           })
         ).status(),
       ).toBe(200)

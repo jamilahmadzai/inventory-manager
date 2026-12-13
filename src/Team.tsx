@@ -4,6 +4,7 @@ import { Backup } from './Backup.tsx'
 import { Check, KeyRound, LogOut, Settings, UserRound, UserRoundPlus } from 'lucide-react'
 import { api, signOut, type Snapshot } from './store.ts'
 import type { Member, Role } from './inventory.ts'
+import { Feedback, Skeleton } from './Feedback.tsx'
 import type { Text } from './shared.tsx'
 
 export function roleLabel(role: Role, t: Text) {
@@ -32,34 +33,61 @@ export function Team({
   shop: string
   refresh: (data: Snapshot) => void
 }) {
-  const [members, setMembers] = useState<Account[]>([])
-  const [message, setMessage] = useState('')
+  const [members, setMembers] = useState<Account[]>()
+  const [panel, setPanel] = useState<'team' | 'settings'>('team')
+  const [message, setMessage] = useState<{ at: string; code: string }>()
   const [busy, setBusy] = useState(false)
   const admin = user.role === 'admin'
   useEffect(() => {
     if (admin)
       api<Account[]>('team')
         .then(setMembers)
-        .catch(() => setMessage('offline'))
+        .catch(() => {
+          setMembers([])
+          setMessage({ at: 'team', code: 'offline' })
+        })
   }, [admin])
-  async function run(task: () => Promise<void>) {
+  async function run(at: string, task: () => Promise<void>) {
     if (busy) return
     setBusy(true)
-    setMessage('')
+    setMessage(undefined)
     try {
       await task()
-      setMessage('ok')
+      setMessage({ at, code: 'ok' })
     } catch (e) {
-      setMessage((e as Error).message)
+      setMessage({ at, code: (e as Error).message })
     } finally {
       setBusy(false)
     }
   }
-  function update(data: unknown, form?: HTMLFormElement) {
-    void run(async () => {
+  function update(
+    data: { action: string; id?: string; role?: Role; active?: boolean },
+    form?: HTMLFormElement,
+  ) {
+    void run(data.action + (data.id ?? ''), async () => {
       setMembers(await api<Account[]>('team', data))
       form?.reset()
     })
+  }
+  function feedback(at: string) {
+    if (message?.at !== at) return null
+    const code = message.code
+    return (
+      <Feedback success={code === 'ok'}>
+        {code === 'ok'
+          ? t('Enregistré', 'Saved')
+          : code === 'duplicate'
+            ? t(
+                'Identifiant déjà utilisé. Choisissez un autre identifiant.',
+                'Username already taken. Choose a different username.',
+              )
+            : code === 'forbidden'
+              ? t('Accès refusé.', 'Access denied.')
+              : code === 'offline'
+                ? t('Serveur indisponible. Réessayez.', 'Server unavailable. Try again.')
+                : t('Vérifiez les champs.', 'Check the fields.')}
+      </Feedback>
+    )
   }
   const password = t('Mot de passe provisoire', 'Temporary password')
   const hint = t('10 caractères minimum', 'At least 10 characters')
@@ -73,46 +101,57 @@ export function Team({
           <strong>{user.name}</strong>
           <small>{roleLabel(user.role, t)}</small>
         </div>
-        <button className="link" disabled={busy} onClick={() => run(signOut)}>
+        <button className="link" disabled={busy} onClick={() => run('logout', signOut)}>
           <LogOut size={18} />
           {t('Déconnexion', 'Sign out')}
         </button>
       </div>
-      {message && (
-        <p className={message === 'ok' ? 'success' : 'error'} role="status">
-          {message === 'ok'
-            ? t('Enregistré', 'Saved')
-            : message === 'duplicate'
-              ? t('Identifiant déjà utilisé.', 'Username already taken.')
-              : message === 'forbidden'
-                ? t('Accès refusé.', 'Access denied.')
-                : message === 'offline'
-                  ? t('Serveur indisponible.', 'Server unavailable.')
-                  : t('Vérifiez les champs.', 'Check the fields.')}
-        </p>
-      )}
+      {feedback('logout')}
       <p className="permissions">
         {user.role === 'staff'
           ? t(
               'Réceptionnez les livraisons, ajoutez des produits et enregistrez les ventes. Chaque vente réduit le stock partagé.',
               'Receive deliveries, add products and record sales. Each sale reduces shared stock.',
             )
-          : t(
-              'Ouvrez un produit pour ajuster le stock, modifier le prix ou saisir la quantité réelle.',
-              'Open a product to adjust stock in bulk, change its price or enter the actual count.',
-            )}
+          : admin
+            ? t(
+                'Gérez les accès de l’équipe, le magasin et les sauvegardes.',
+                'Manage team access, shop settings and backups.',
+              )
+            : t(
+                'Ouvrez un produit pour ajuster le stock, modifier le prix ou saisir la quantité réelle.',
+                'Open a product to adjust stock in bulk, change its price or enter the actual count.',
+              )}
       </p>
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy} onChange={() => setMessage(undefined)}>
         {admin && (
-          <>
-            <h2>{t('Équipe', 'Team')}</h2>
+          <div className="segments pair" role="group" aria-label="Administration">
+            {(['team', 'settings'] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={panel === id}
+                aria-controls={'admin-' + id}
+                onClick={() => setPanel(id)}
+              >
+                {id === 'team' ? t('Équipe', 'Team') : t('Réglages', 'Settings')}
+              </button>
+            ))}
+          </div>
+        )}
+        {admin && (
+          <div id="admin-team" hidden={panel !== 'team'}>
+            {feedback('team')}
+            {!members && <Skeleton t={t} rows={2} />}
             {members
-              .filter((m) => m.id !== user.id)
+              ?.filter((m) => m.id !== user.id)
               .map((m) => (
                 <details key={m.id}>
                   <summary>
                     <UserRound size={20} />
-                    <span>{m.name} · {m.active ? roleLabel(m.role, t) : t('Désactivé', 'Disabled')}</span>
+                    <span>
+                      {m.name} · {m.active ? roleLabel(m.role, t) : t('Désactivé', 'Disabled')}
+                    </span>
                   </summary>
                   <button
                     className="secondary"
@@ -128,6 +167,7 @@ export function Team({
                       ? t('Nommer responsable', 'Make Manager')
                       : t('Passer en employé', 'Make Staff')}
                   </button>
+                  {feedback('role' + m.id)}
                   <button
                     className="link"
                     onClick={() => update({ action: 'active', id: m.id, active: !m.active })}
@@ -136,9 +176,11 @@ export function Team({
                       ? t('Désactiver le compte', 'Disable account')
                       : t('Réactiver le compte', 'Enable account')}
                   </button>
+                  {feedback('active' + m.id)}
                   <button className="link" onClick={() => update({ action: 'signout', id: m.id })}>
                     {t('Fermer les sessions', 'Sign out all devices')}
                   </button>
+                  {feedback('signout' + m.id)}
                   <form
                     onSubmit={(e) =>
                       update({ ...fields(e), action: 'reset', id: m.id }, e.currentTarget)
@@ -158,10 +200,11 @@ export function Team({
                     <button className="link">
                       {t('Réinitialiser le mot de passe', 'Reset password')}
                     </button>
+                    {feedback('reset' + m.id)}
                   </form>
                 </details>
               ))}
-            <details>
+            <details className="add-member">
               <summary>
                 <UserRoundPlus size={20} />
                 {t('Ajouter un membre', 'Add team member')}
@@ -171,6 +214,7 @@ export function Team({
                   {t('Identifiant', 'Username')}
                   <input
                     name="name"
+                    aria-invalid={message?.at === 'add' && message.code === 'duplicate'}
                     required
                     minLength={2}
                     maxLength={40}
@@ -205,73 +249,81 @@ export function Team({
                 </label>
                 <small>{hint}</small>
                 <button className="primary">{t('Créer le compte', 'Create account')}</button>
+                {feedback('add')}
               </form>
             </details>
-            <h2>{t('Compte et réglages', 'Account and settings')}</h2>
-            <Backup t={t} />
-            <details>
-              <summary>
-                <Settings size={20} />
-                {t('Réglages', 'Settings')}
-              </summary>
-              <form
-                onSubmit={(e) => {
-                  const data = fields(e)
-                  void run(async () => refresh(await api<Snapshot>('settings', data)))
-                }}
-              >
-                <label>
-                  {t('Nom du magasin', 'Shop name')}
-                  <input name="name" defaultValue={shop} maxLength={64} required />
-                </label>
-                <button className="secondary">{t('Enregistrer', 'Save settings')}</button>
-              </form>
-            </details>
-          </>
+          </div>
         )}
-        <details>
-          <summary>
-            <KeyRound size={20} />
-            {t('Changer mon mot de passe', 'Change my password')}
-          </summary>
-          <form
-            onSubmit={(e) => {
-              const data = fields(e)
-              const form = e.currentTarget
-              void run(async () => {
-                await api('password', data)
-                form.reset()
-              })
-            }}
-          >
-            <label>
-              {t('Mot de passe actuel', 'Current password')}
-              <input
-                name="current"
-                type="password"
-                minLength={10}
-                maxLength={128}
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <label>
-              {t('Nouveau mot de passe', 'New password')}
-              <input
-                name="next"
-                type="password"
-                minLength={10}
-                maxLength={128}
-                autoComplete="new-password"
-                required
-              />
-            </label>
-            <small>{hint}</small>
-            <button className="secondary">{t('Enregistrer', 'Update password')}</button>
-          </form>
-        </details>
+        <div id="admin-settings" hidden={admin && panel !== 'settings'}>
+          {admin && (
+            <>
+              <Backup t={t} />
+              <details>
+                <summary>
+                  <Settings size={20} />
+                  {t('Nom du magasin', 'Shop name')}
+                </summary>
+                <form
+                  onSubmit={(e) => {
+                    const data = fields(e)
+                    void run('shop', async () => refresh(await api<Snapshot>('settings', data)))
+                  }}
+                >
+                  <label>
+                    {t('Nom du magasin', 'Shop name')}
+                    <input name="name" defaultValue={shop} maxLength={64} required />
+                  </label>
+                  <button className="secondary">{t('Enregistrer', 'Save settings')}</button>
+                  {feedback('shop')}
+                </form>
+              </details>
+            </>
+          )}
+          <details>
+            <summary>
+              <KeyRound size={20} />
+              {t('Changer mon mot de passe', 'Change my password')}
+            </summary>
+            <form
+              onSubmit={(e) => {
+                const data = fields(e)
+                const form = e.currentTarget
+                void run('password', async () => {
+                  await api('password', data)
+                  form.reset()
+                })
+              }}
+            >
+              <label>
+                {t('Mot de passe actuel', 'Current password')}
+                <input
+                  name="current"
+                  type="password"
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <label>
+                {t('Nouveau mot de passe', 'New password')}
+                <input
+                  name="next"
+                  type="password"
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  required
+                />
+              </label>
+              <small>{hint}</small>
+              <button className="secondary">{t('Enregistrer', 'Update password')}</button>
+              {feedback('password')}
+            </form>
+          </details>
+          <Install {...installation} t={t} />
+        </div>
       </fieldset>
-      <Install {...installation} t={t} />
     </section>
   )
 }

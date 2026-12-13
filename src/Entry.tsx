@@ -1,8 +1,7 @@
+import { Feedback } from './Feedback.tsx'
 import { useRef, useState, type FormEvent } from 'react'
-import { readImage } from './photos.ts'
-import { Camera, ArrowRight, Minus, Plus, Package } from 'lucide-react'
+import { ArrowRight, Minus, Plus, Package } from 'lucide-react'
 import {
-  codeKey,
   findCode,
   isShared,
   normalized,
@@ -45,27 +44,12 @@ export function Entry({
   const [qty, setQty] = useState(sell ? '1' : '')
   const [code, setCode] = useState(input?.code ?? '')
   const [byCase, setByCase] = useState(!!selection.carton)
-  const [caseCode, setCaseCode] = useState('')
-  const casePicker = useRef<HTMLInputElement>(null)
-  const [readingCase, setReadingCase] = useState(false)
-  const [unreadable, setUnreadable] = useState(false)
-  const [size, setSize] = useState('')
   const [error, setError] = useState('')
   const [previous, setPrevious] = useState(item)
   const locked = useRef(false)
 
   const cents = item?.cents ?? unitPrice(price)
-  const unitCode = item?.code ?? code.trim()
-  const caseSize = whole(size)
-  const linking = Boolean(size || caseCode.trim())
-  const validCase =
-    !linking ||
-    (caseSize &&
-      caseSize >= 2 &&
-      unitCode &&
-      caseCode.trim() &&
-      codeKey(unitCode) !== codeKey(caseCode.trim()))
-  const pack = item?.carton?.units ?? (validCase ? caseSize : null)
+  const pack = item?.carton?.units
   const perCase = byCase ? (pack ?? 0) : 1
   const count = whole(qty)
   const quantity = (count ?? 0) * perCase
@@ -73,10 +57,15 @@ export function Entry({
   const after = base + (sell ? -quantity : quantity)
   const claimed =
     !item && (findCode(items, code.trim()) ?? items.find((p) => normalized(p.name) === normalized(name)))
-  const blockedCode =
-    (!item && code.trim() && isShared(items, code.trim())) ||
-    (caseCode.trim() && (isShared(items, caseCode.trim()) || findCode(items, caseCode.trim())))
-  const matches = item ? [] : claimed ? [claimed] : similarNames(items, name)
+  const blockedCode = !item && code.trim() && isShared(items, code.trim())
+  const matches = item
+    ? []
+    : claimed
+      ? [claimed]
+      : similarNames(
+          items.filter((p) => !p.archived),
+          name,
+        )
   function changeUnit(next: boolean) {
     if (next !== byCase) {
       setQty('')
@@ -86,46 +75,26 @@ export function Entry({
   const validQuantity =
     count && quantity > 0 && Number.isSafeInteger(quantity) && Number.isSafeInteger(after) && after >= 0
   const valid =
-    !readingCase &&
-    !unreadable &&
     validQuantity &&
     cents &&
     Number.isSafeInteger(quantity * cents) &&
-    validCase &&
     !blockedCode &&
     !claimed &&
     (item || name.trim())
   const photo = item?.photo ?? input?.photo
   const units = quantity === 1 ? t('unité', 'unit') : t('unités', 'units')
-  async function readCase(file: File) {
-    setReadingCase(true)
-    setUnreadable(false)
-    changeUnit(false)
-    setCaseCode('')
-    try {
-      const data = await readImage(file)
-      if (data.code) setCaseCode(data.code)
-      else setUnreadable(true)
-    } catch {
-      setUnreadable(true)
-    } finally {
-      setReadingCase(false)
-    }
-  }
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (locked.current || offline || saving || !valid || !cents || error === 'reference') return
     locked.current = true
-    const carton = caseSize ? { code: caseCode.trim(), units: caseSize } : undefined
     const target = item
       ? {
           id: item.id,
           cents,
           expectedCount: base,
           referenceVersion: item.referenceVersion,
-          linkCarton: carton,
         }
-      : { create: { ...input, code: code.trim() || undefined, name: name.trim(), cents, carton } }
+      : { create: { ...input, code: code.trim() || undefined, name: name.trim(), cents } }
     try {
       await save({
         key: crypto.randomUUID(),
@@ -143,30 +112,32 @@ export function Entry({
   return (
     <form
       className={sell ? 'entry' : 'entry receipt'}
+      data-dirty={
+        !!(name || price || qty !== (sell ? '1' : '') || code !== (input?.code ?? '') || input?.photo)
+      }
       onSubmit={submit}
       onChange={() => {
         if (error && error !== 'reference' && error !== 'changed') setError('')
       }}
     >
-      <fieldset disabled={saving || readingCase}>
-        <div className={!sell && !photo ? 'hero compact' : 'hero'}>
-          {photo ? <img src={photo} alt={item?.name ?? name} /> : <Package size={sell ? 52 : 32} />}
+      <fieldset disabled={saving}>
+        <div className={!photo ? 'hero compact' : 'hero'}>
+          {photo ? <img src={photo} alt={item?.name ?? name} /> : <Package size={32} />}
           <button type="button" className="replace" onClick={cancel}>
             {t('Changer', 'Change')}
           </button>
         </div>
-        {(input?.code || item?.code) && (
-          <small className="code">
-            {selection.carton ? item?.carton?.code : (item?.code ?? input?.code)}
-          </small>
-        )}
-        {input?.code && code && (
-          <small>
-            {t(
-              'Ce code doit identifier un seul format. S’il est partagé, effacez-le dans les codes ci-dessous.',
-              'Only use a code unique to this size. Clear a shared code in the optional fields below.',
+        {(code || item?.code || selection.carton) && (
+          <div className="between">
+            <small className="code">
+              {selection.carton ? item?.carton?.code : (item?.code ?? code)}
+            </small>
+            {!item && code && (
+              <button type="button" className="link" onClick={() => setCode('')}>
+                {t('Retirer le code', 'Remove code')}
+              </button>
             )}
-          </small>
+          </div>
         )}
         {item ? (
           <>
@@ -191,126 +162,37 @@ export function Entry({
         {matches.length > 0 && (
           <section className="matches">
             <small>
-              {claimed
+              {claimed && claimed.archived
                 ? t(
-                    'Produit existant. Sélectionnez-le pour le réapprovisionner.',
-                    'This product already exists. Select it to receive more.',
+                    'Produit archivé. Restaurez-le avant de continuer.',
+                    'Archived product. Restore it before continuing.',
                   )
-                : t('Produit similaire. Vérifiez le format.', 'Similar product. Check the size.')}
+                : claimed
+                  ? t(
+                      'Produit existant. Sélectionnez-le pour le réapprovisionner.',
+                      'This product already exists. Select it to receive more.',
+                    )
+                  : t('Produit similaire. Vérifiez le format.', 'Similar product. Check the size.')}
             </small>
             {matches.map((p) => (
-              <ProductRow key={p.id} t={t} lang={lang} item={p} choose={() => useExisting(p)} />
+              <ProductRow
+                key={p.id}
+                t={t}
+                lang={lang}
+                item={p}
+                disabled={p.archived}
+                choose={() => useExisting(p)}
+              />
             ))}
           </section>
         )}
-        {!sell && !item?.carton && (!item || item.code) && (
-          <details>
-            <summary>
-              {item
-                ? t('Associer un carton', 'Link a case')
-                : t('Codes et carton (facultatif)', 'Unit and case codes (optional)')}
-            </summary>
-            {!item && (
-              <label>
-                {t('Code unitaire', 'Individual code')}
-                <input
-                  value={code}
-                  maxLength={1024}
-                  onChange={(e) => {
-                    setCode(e.target.value)
-                    changeUnit(false)
-                  }}
-                />
-              </label>
-            )}
-            <div className="pair">
-              <label>
-                {t('Code carton', 'Case code')}
-                <input
-                  maxLength={1024}
-                  value={caseCode}
-                  onChange={(e) => {
-                    setUnreadable(false)
-                    setCaseCode(e.target.value)
-                    changeUnit(false)
-                  }}
-                />
-              </label>
-              <label>
-                {t('Unités par carton', 'Units per case')}
-                <input
-                  inputMode="numeric"
-                  value={size}
-                  onChange={(e) => {
-                    setSize(e.target.value)
-                    changeUnit(false)
-                  }}
-                />
-              </label>
-            </div>
-            <input
-              ref={casePicker}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void readCase(file)
-              }}
-            />
-            <button type="button" className="link" onClick={() => casePicker.current?.click()}>
-              <Camera size={19} />
-              {readingCase
-                ? t('Lecture…', 'Reading…')
-                : t('Photo du code carton', 'Read case code from photo')}
-            </button>
-            {unreadable && (
-              <p role="alert" className="error">
-                {t(
-                  'Code illisible. Saisissez-le ou effacez le carton.',
-                  'No readable code. Type it or clear case details.',
-                )}
-              </p>
-            )}
-            <small>
-              {t(
-                'Format inconnu ? Laissez les deux champs du carton vides et comptez les unités.',
-                'Unknown pack size? Leave both case fields blank and enter individual units.',
-              )}
-            </small>
-            {(linking || unreadable) && (
-              <button
-                type="button"
-                className="link"
-                onClick={() => {
-                  setUnreadable(false)
-                  setSize('')
-                  setCaseCode('')
-                  changeUnit(false)
-                }}
-              >
-                {t('Effacer le carton', 'Clear case details')}
-              </button>
-            )}
-          </details>
-        )}
-        {blockedCode ? (
+        {blockedCode && (
           <p className="error" role="alert">
             {t(
               'Code partagé ou déjà attribué. Vérifiez le produit.',
               'Shared or assigned code. Check the product.',
             )}
           </p>
-        ) : (
-          !validCase && (
-            <p className="error" role="alert">
-              {t(
-                'Indiquez deux codes différents et au moins 2 unités par carton.',
-                'Use two distinct codes and at least 2 units per case.',
-              )}
-            </p>
-          )
         )}
         {!sell && !!pack && (
           <div className="pair">
@@ -413,7 +295,7 @@ export function Entry({
           </div>
         )}
         {error && !(error === 'changed' && qty && !validQuantity) && (
-          <p role="alert" className="error">
+          <Feedback>
             {error === 'changed'
               ? previous && item && previous.cents !== item.cents
                 ? t(
@@ -451,7 +333,7 @@ export function Entry({
                         'Stock modifié ou saisie invalide. Revenez à l’inventaire et vérifiez.',
                         'Stock changed or input invalid. Return to inventory and check.',
                       )}
-          </p>
+          </Feedback>
         )}
       </fieldset>
       <footer>

@@ -1,3 +1,4 @@
+import { Feedback } from './Feedback.tsx'
 import { useState } from 'react'
 import { money, unitPrice, whole, type Product, type Adjustment } from './inventory.ts'
 import type { UI } from './shared.tsx'
@@ -34,6 +35,32 @@ export function Amend({
   const usable = value !== null && Number.isSafeInteger(value) && value >= 0
   const valid =
     !offline && usable && (price ? value !== item.cents : value !== item.count && !!reason.trim())
+  function validationMessage() {
+    if (!text) return ''
+    if (price) {
+      if (!usable)
+        return t(
+          'Saisissez un prix positif avec deux décimales au maximum, par exemple 6,50 €.',
+          'Enter a positive price with up to two decimals, for example 6.50.',
+        )
+      return value === item.cents
+        ? t('Ce prix est déjà appliqué.', 'This is already the current price.')
+        : ''
+    }
+    if (value !== null && value < 0)
+      return t(
+        'Stock insuffisant. Maximum autorisé : ' + item.count + '.',
+        'Insufficient stock. You can remove up to ' + item.count + ' units.',
+      )
+    if (!usable)
+      return bulk
+        ? t('Saisissez un nombre entier positif valide.', 'Enter a valid positive whole number.')
+        : t('Saisissez un nombre entier positif ou zéro.', 'Enter a whole number or zero.')
+    return value === item.count
+      ? t('Le stock est déjà à ce niveau.', 'The stock count is unchanged.')
+      : ''
+  }
+  const problem = validationMessage()
   const quantityLabel = removing
     ? t('Quantité à retirer', 'Units to remove')
     : t('Quantité à ajouter', 'Units to add')
@@ -42,6 +69,7 @@ export function Amend({
   return (
     <form
       className="entry"
+      data-dirty={!!(text || reason)}
       onSubmit={async (e) => {
         e.preventDefault()
         if (saving || !valid || value === null) return
@@ -95,17 +123,17 @@ export function Amend({
             required
             inputMode={price ? 'decimal' : 'numeric'}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            aria-invalid={!!problem}
+            aria-describedby={problem ? 'value-problem' : undefined}
+            onChange={(e) => {
+              setText(e.target.value)
+              setError('')
+            }}
           />
         </label>
-        {bulk && text && !usable && (
-          <p role="alert" className="error">
-            {value !== null && value < 0
-              ? t(
-                  'Stock insuffisant. Maximum autorisé : ' + item.count + '.',
-                  'Insufficient stock. You can remove up to ' + item.count + ' units.',
-                )
-              : t('Saisissez un nombre entier positif valide.', 'Enter a valid positive whole number.')}
+        {problem && (
+          <p id="value-problem" className="error" role="alert">
+            {problem}
           </p>
         )}
         {!price && (
@@ -114,7 +142,7 @@ export function Amend({
             <input required maxLength={240} value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
         )}
-        {usable && (
+        {usable && !problem && (
           <div className="balance between" aria-live="polite" aria-atomic="true">
             <span>
               {bulk
@@ -129,7 +157,7 @@ export function Amend({
           </div>
         )}
         {error && (
-          <p role="alert" className="error">
+          <Feedback>
             {error === 'changed'
               ? t(
                   'Stock ou prix modifié. Vérifiez les nouvelles valeurs puis confirmez à nouveau.',
@@ -141,7 +169,7 @@ export function Amend({
                     'Vérifiez les données actuelles avant de réessayer.',
                     'Check the latest product details before trying again.',
                   )}
-          </p>
+          </Feedback>
         )}
       </fieldset>
       <footer>

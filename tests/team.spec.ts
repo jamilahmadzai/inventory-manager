@@ -1,4 +1,12 @@
-import { trial as test, expect, post, user, uploadPhoto, switchHomeToEnglish, openAccount } from './local.ts'
+import {
+  trial as test,
+  expect,
+  post,
+  user,
+  uploadPhoto,
+  switchHomeToEnglish,
+  openAccount,
+} from './local.ts'
 import type { Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { readdirSync } from 'node:fs'
@@ -51,7 +59,8 @@ test('Staff sale updates Admin, Manager and Staff, with restricted changes and a
       await expect(admin.locator('summary').filter({ hasText: person.name })).toBeVisible()
     }
     await admin.getByText('Add team member', { exact: true }).click()
-    await admin.getByText('Settings', { exact: true }).click()
+    await click(admin, 'Settings')
+    await admin.locator('summary').filter({ hasText: 'Shop name' }).click()
     await admin.getByLabel('Shop name').fill('Test Market')
     await click(admin, 'Save settings')
     await expect(admin.getByRole('status')).toContainText('Saved')
@@ -87,7 +96,9 @@ test('Staff sale updates Admin, Manager and Staff, with restricted changes and a
     await supervisor.getByLabel('Reason for correction').fill('Broken bottle')
     await click(supervisor, 'Confirm correction')
     await expect(supervisor.locator('.movement')).toHaveCount(4)
-    await expect(supervisor.locator('.movement').first()).toContainText('Broken bottle')
+    await supervisor.locator('.movement-summary').first().click()
+    await expect(supervisor.getByText('Reason · Broken bottle')).toBeVisible()
+    await supervisor.locator('.movement-summary').nth(2).click()
     await expect(supervisor.locator('.movement').nth(2)).toContainText('€6.50')
     await expect(admin.locator('.product b')).toHaveText('116')
     await expect(staff.locator('.product')).toContainText('€6.90')
@@ -124,7 +135,7 @@ test('private inventory, photos, protected files, active roles and session revoc
     expect((await post(a, url, 'stock', change)).status()).toBe(200)
     await page.goto('/')
     await click(page, /Sample/)
-    await click(page, 'Photo et code')
+    await click(page, 'Modifier le produit')
     await uploadPhoto(page)
     await click(page, 'Enregistrer')
     await expect(page.getByText('Fiche mise à jour')).toBeVisible()
@@ -210,6 +221,7 @@ test('password change and sign-out clear access and reload preserves the saved s
   const created = await post(page.request, baseURL!, 'stock', receipt('Coffee'))
   expect(created.status()).toBe(200)
   await openAccount(page)
+  await click(page, 'Settings')
   const replacement = user('demo')
   await page.getByText('Change my password', { exact: true }).click()
   await page.getByLabel('Current password').fill(account.password)
@@ -230,7 +242,10 @@ test('password change and sign-out clear access and reload preserves the saved s
   expect((await (await page.request.get('/api/inventory')).json()).items).toHaveLength(1)
 })
 
-test('team roles stay visible and keyboard accessible in both languages', async ({ page, baseURL }, info) => {
+test('team roles stay visible and keyboard accessible in both languages', async ({
+  page,
+  baseURL,
+}, info) => {
   await post(page.request, baseURL!, 'setup', user('admin'))
   await post(page.request, baseURL!, 'settings', { name: 'Inventory Manager' })
   await page.goto('/')
@@ -245,11 +260,19 @@ test('team roles stay visible and keyboard accessible in both languages', async 
   await expect(page.getByRole('radio', { name: 'Manager' })).toBeChecked()
   await page.keyboard.press('Tab')
   await expect(page.getByLabel('Temporary password')).toBeFocused()
-  await page.screenshot({ path: '.cache/' + info.project.name + '-pamir-team.png', fullPage: true })
+  await page.screenshot({
+    path: '.cache/' + info.project.name + '-pamir-team.png',
+    fullPage: true,
+    animations: 'disabled',
+  })
   await click(page, 'Passer en français')
   await expect(page.getByRole('radio', { name: 'Responsable' })).toBeChecked()
   const group = page.getByRole('group', { name: 'Rôle' })
-  await page.screenshot({ path: '.cache/' + info.project.name + '-pamir-fr.png', fullPage: true })
+  await page.screenshot({
+    path: '.cache/' + info.project.name + '-pamir-fr.png',
+    fullPage: true,
+    animations: 'disabled',
+  })
   for (const width of [320, 390, 430, 960]) {
     await page.setViewportSize({ width, height: 800 })
     await page.evaluate(() => (document.documentElement.style.fontSize = '20px'))
@@ -262,7 +285,10 @@ test('team roles stay visible and keyboard accessible in both languages', async 
   }
 })
 
-test('one inventory menu supports touch, keyboard, language and sign out', async ({ page, baseURL }, info) => {
+test('one inventory menu supports touch, keyboard, language and sign out', async ({
+  page,
+  baseURL,
+}, info) => {
   await post(page.request, baseURL!, 'setup', user('admin'))
   await page.goto('/')
   const trigger = page.getByRole('button', { name: /Menu du compte|Account menu/ })
@@ -271,7 +297,10 @@ test('one inventory menu supports touch, keyboard, language and sign out', async
   await trigger.tap()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByRole('button', { name: 'Profil et réglages' })).toBeVisible()
-  await page.screenshot({ path: '.cache/' + info.project.name + '-account-fr.png', animations: 'disabled' })
+  await page.screenshot({
+    path: '.cache/' + info.project.name + '-account-fr.png',
+    animations: 'disabled',
+  })
   await page.getByRole('heading', { name: 'Inventaire' }).tap()
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await switchHomeToEnglish(page)

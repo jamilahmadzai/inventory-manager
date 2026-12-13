@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { Search, Plus } from 'lucide-react'
-import { codeKey, findCode, isShared, normalized, type Mode, type Product } from './inventory.ts'
+import {
+  codeKey,
+  findCode,
+  isShared,
+  normalized,
+  searchName,
+  searchProducts,
+  type Mode,
+  type Product,
+} from './inventory.ts'
 import { candidates, type Input } from './photos.ts'
 import { Capture } from './Capture.tsx'
 import { ProductRow, type UI, type Selection } from './shared.tsx'
@@ -20,12 +29,15 @@ export function Identify({
 }) {
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<Input>()
-  const [error, setError] = useState<'shared' | 'carton' | 'unknown' | 'empty'>()
+  const [dismissed, setDismissed] = useState(false)
+  const [error, setError] = useState<'archived' | 'shared' | 'carton' | 'unknown' | 'empty'>()
   const [query, setQuery] = useState('')
   const sell = mode === 'sell'
+  const active = items.filter((p) => !p.archived)
+  const text = query.trim()
   function identify(input: Input, live = false) {
     setError(undefined)
-    setPending(undefined)
+    if (!input.code) setDismissed(false)
     setQuery('')
     if (input.code) {
       if (isShared(items, input.code)) {
@@ -34,6 +46,10 @@ export function Identify({
       }
       const item = findCode(items, input.code)
       const carton = codeKey(item?.carton?.code) === codeKey(input.code)
+      if (item?.archived) {
+        setError('archived')
+        return
+      }
       if (carton && sell) {
         setError('carton')
         return
@@ -51,17 +67,30 @@ export function Identify({
         return
       }
       select({ input })
-    } else if (!sell && !items.length) select({ input })
+    } else if (!sell && !active.length) select({ input })
     else setPending(input)
   }
-  const results = query.trim()
-    ? items.filter(
-        (p) =>
-          normalized(p.name).includes(normalized(query)) || codeKey(p.code) === codeKey(query.trim()),
-      )
+  const results = text
+    ? searchProducts(active, text)
     : pending?.signature
-      ? candidates(items, pending.signature)
-      : items
+      ? dismissed
+        ? []
+        : candidates(active, pending.signature)
+      : active
+  function choose(item: Product) {
+    if (text && findCode([item], text)) identify({ code: text })
+    else if (!sell || item.count) select({ item })
+    else setError('empty')
+  }
+  function submitSearch() {
+    if (!text || busy) return
+    if (findCode(items, text) || isShared(items, text)) return identify({ code: text })
+    const exact = results.find((p) => normalized(p.name) === normalized(text))
+    const names = results.filter((p) => searchName(p.name).includes(searchName(text)))
+    if (exact) choose(exact)
+    else if (names.length === 1) choose(names[0])
+    // Partial codes and ambiguous names require a deliberate selection.
+  }
   return (
     <>
       <Capture
@@ -71,7 +100,6 @@ export function Identify({
         onBusy={(v) => {
           setBusy(v)
           if (v) {
-            setPending(undefined)
             setError(undefined)
           }
         }}
@@ -80,6 +108,10 @@ export function Identify({
         <p className="error" role="alert">
           {
             {
+              archived: t(
+                'Produit archivé. Restaurez-le avant de continuer.',
+                'Archived product. Restore it before continuing.',
+              ),
               empty: t('Produit épuisé. Aucun article vendu.', 'Sold out. No sale recorded.'),
               shared: t(
                 'Code partagé. Recherchez le produit par nom ou utilisez une autre photo.',
@@ -98,20 +130,22 @@ export function Identify({
         </p>
       )}
       {pending && (
-        <div className="review">
+        <div className="review" data-dirty={!sell}>
           <img src={pending.photo} alt="" />
           <strong>
-            {t(
-              'Vérifiez le produit et le format avant de choisir.',
-              'Check product and size before selecting.',
-            )}
+            {dismissed
+              ? t('Photo conservée pour le nouveau produit.', 'Photo kept for the new product.')
+              : t(
+                  'Vérifiez le produit et le format avant de choisir.',
+                  'Check product and size before selecting.',
+                )}
           </strong>
         </div>
       )}
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (query.trim()) identify({ code: query.trim() })
+          submitSearch()
         }}
       >
         <label className="search">
@@ -119,25 +153,33 @@ export function Identify({
           <input
             disabled={busy}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setError(undefined)
+            }}
             placeholder={t('Nom ou code', 'Name or code')}
             aria-label={t('Nom ou code', 'Name or code')}
           />
         </label>
-        {query.trim() && (
-          <button className="link" disabled={busy}>
+        {text && (!sell || !results.length || findCode(items, text)) && (
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => identify({ ...pending, code: text })}
+          >
             {t('Utiliser comme code', 'Use as code')}
           </button>
         )}
       </form>
-      {pending && !query.trim() && (
+      {pending && !dismissed && !query.trim() && (
         <h3>
           {results.length
             ? t('Correspondances possibles', 'Possible matches')
             : t('Aucune suggestion', 'No suggestions')}
         </h3>
       )}
-      {pending && !query.trim() && !results.length && (
+      {pending && !dismissed && !query.trim() && !results.length && (
         <p>
           {t(
             'Essayez une photo de face, un code ou le nom du produit.',
@@ -152,14 +194,15 @@ export function Identify({
           t={t}
           lang={lang}
           disabled={busy || (sell && !item.count)}
-          choose={() => select({ item })}
+          choose={() => choose(item)}
         />
       ))}
-      {pending && (
+      {pending && !dismissed && (
         <button
           className="link"
           onClick={() => {
-            setPending(undefined)
+            if (sell) setPending(undefined)
+            else setDismissed(true)
             setQuery('')
           }}
         >

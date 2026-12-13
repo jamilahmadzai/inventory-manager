@@ -49,8 +49,9 @@ test('bulk removal and addition each create one correction, with guardrails and 
   await page.screenshot({ path: '.cache/' + info.project.name + '-bulk-remove.png', fullPage: true })
   await click(page, 'Remove 100 units')
   await expect(page.locator('.movement b')).toHaveText(['100', '200'])
-  await expect(page.locator('.movement').first()).toContainText('Sold · -100')
-  await expect(page.locator('.movement').first()).toContainText('Stock correction · Damaged packaging')
+  await expect(page.locator('.movement').first()).toContainText('Correction · -100')
+  await page.locator('.movement-summary').first().click()
+  await expect(page.getByText('Reason · Damaged packaging')).toBeVisible()
   await click(page, 'Bulk add')
   await page.getByLabel('Units to add').fill('9007199254740991')
   await expect(page.getByRole('alert')).toBeVisible()
@@ -63,7 +64,7 @@ test('bulk removal and addition each create one correction, with guardrails and 
   await page.reload()
   await expect(page.locator('.product b')).toHaveText('175')
   await page.locator('.product').click()
-  await expect(page.locator('.movement').first()).toContainText('Added · +75')
+  await expect(page.locator('.movement').first()).toContainText('Correction · +75')
   await click(page, 'Bulk remove')
   await page.getByLabel('Units to remove').fill('175')
   await page.getByLabel('Reason for correction').fill('Recalled')
@@ -131,7 +132,7 @@ test('Manager reviews a concurrent Staff sale, Staff cannot manually adjust, and
   }
 })
 
-test('history uses two stock labels with correction details and neutral prices in both languages', async ({
+test('history distinguishes stock corrections from sales in both languages', async ({
   page,
   baseURL,
 }, info) => {
@@ -168,31 +169,44 @@ test('history uses two stock labels with correction details and neutral prices i
   await expect(labels).toHaveText([
     'Price · €6.50 → €6.90',
     'Added · +20',
-    'Added · +5',
-    'Sold · -100',
+    'Correction · +5',
+    'Correction · -100',
     'Sold · -5',
     'Added · +200',
   ])
   await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible()
-  await expect(page.locator('.movement').nth(3)).toContainText('Stock correction · Damaged')
+  await expect(page.getByText('Balance after')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reverse correction' })).toHaveCount(0)
+  await page.locator('.movement-summary').nth(3).click()
+  await expect(page.getByText('Reason · Damaged')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reverse correction' })).toHaveCount(1)
   await expect(page.locator('.movement b')).toHaveText(['120', '120', '100', '95', '195', '200'])
   for (const i of [1, 2, 5]) await expect(labels.nth(i)).toHaveCSS('color', 'rgb(19, 115, 60)')
   for (const i of [3, 4]) await expect(labels.nth(i)).toHaveCSS('color', 'rgb(180, 35, 44)')
   await expect(labels.first()).toHaveCSS('color', 'rgb(20, 43, 40)')
-  await page.screenshot({ path: '.cache/' + info.project.name + '-history.png', fullPage: true })
+  await page.screenshot({
+    path: '.cache/' + info.project.name + '-history.png',
+    fullPage: true,
+    animations: 'disabled',
+  })
   await click(page, 'Passer en français')
   await expect(page.getByRole('button', { name: 'Ajouter', exact: true })).toBeVisible()
-  await expect(page.locator('.movement').nth(3)).toContainText('Correction de stock · Damaged')
+  await expect(page.getByText('Motif · Damaged')).toBeVisible()
+  await expect(page.getByText('Stock après', { exact: true })).toBeVisible()
   await expect(labels).toHaveText([
     /^Prix/,
     'Ajouté · +20',
-    'Ajouté · +5',
-    'Vendu · -100',
+    'Correction · +5',
+    'Correction · -100',
     'Vendu · -5',
     'Ajouté · +200',
   ])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: '.cache/' + info.project.name + '-history-fr.png', fullPage: true })
+  await page.screenshot({
+    path: '.cache/' + info.project.name + '-history-fr.png',
+    fullPage: true,
+    animations: 'disabled',
+  })
 })
 
 test('a delayed correction reply cannot hide a newer sale in product details', async ({

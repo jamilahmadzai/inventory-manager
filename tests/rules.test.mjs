@@ -117,3 +117,68 @@ test('reference edits preserve the latest stock, reject stale changes and cannot
   )
   assert.equal(findCode(flagged, '002')?.id, 'new')
 })
+
+test('catalogue changes preserve balances, enforce role, reserve codes and reject stale edits', () => {
+  const initial = apply([], first, 1)
+  const base = { id: 'new', version: 0 }
+  for (const edit of [
+    { name: 'Renamed' },
+    { linkCode: '003' },
+    { linkCode: null },
+    { carton: null },
+    { carton: { code: '003', units: 5 } },
+    { archived: true },
+    { unblockCode: '004' },
+  ]) {
+    assert.throws(() => updateReference(initial, { ...base, ...edit }, 'staff'), /forbidden/)
+  }
+  const edited = updateReference(
+    initial,
+    { ...base, name: 'Olive', linkCode: '003', carton: { code: '004', units: 5 } },
+    'manager',
+  )
+  assert.equal(edited[0].history, initial[0].history)
+  assert.equal(edited[0].count, 120)
+  assert.equal(findCode(edited, '001'), undefined)
+  assert.equal(findCode(edited, '002'), undefined)
+  assert.throws(() => updateReference(edited, { ...base, archived: true }, 'admin'), /changed/)
+  assert.throws(() => apply(edited, next('sale', 'sell', 1, 120), 2), /changed/)
+  const archived = updateReference(edited, { ...base, version: 1, archived: true }, 'manager')
+  const target = { id: 'new', referenceVersion: 2, cents: 650, expectedCount: 120 }
+  for (const mode of ['receive', 'sell']) {
+    assert.throws(() => apply(archived, { key: 'next', mode, target, quantity: 1 }, 3), /changed/)
+  }
+  for (const create of [
+    { name: ' OLIVE ' },
+    { name: 'New', code: '004' },
+    { name: 'New', code: '003' },
+  ]) {
+    assert.throws(
+      () => apply(archived, { ...first, key: 'next', target: { create: { ...create, cents: 30 } } }, 4),
+      /duplicate/,
+    )
+  }
+  const restored = updateReference(archived, { ...base, version: 2, archived: false }, 'manager')
+  assert.equal(restored[0].history, initial[0].history)
+  assert.equal(restored[0].carton.units, 5)
+  assert.equal(restored[0].count, 120)
+})
+
+test('unblock only the owning product, keep unit and case codes distinct, allow one-step correction', () => {
+  const items = apply([], first, 1)
+  const blocked = updateReference(items, { id: 'new', version: 0, markShared: true })
+  const base = { id: 'new', version: 1 }
+  assert.throws(() => updateReference(blocked, { ...base, unblockCode: '123' }, 'admin'), /changed/)
+  assert.throws(() => updateReference(blocked, { ...base, linkCode: '002' }, 'admin'), /duplicate/)
+  const restored = updateReference(blocked, { ...base, unblockCode: '001', linkCode: '001' }, 'admin')
+  assert.equal(isShared(restored, '001'), false)
+  assert.equal(findCode(restored, '001').id, 'new')
+  const cleared = updateReference(
+    restored,
+    { id: 'new', version: 2, linkCode: null, carton: null },
+    'manager',
+  )
+  assert.equal(cleared[0].code, undefined)
+  assert.equal(cleared[0].carton, undefined)
+  assert.equal(isShared(cleared, '001'), false)
+})

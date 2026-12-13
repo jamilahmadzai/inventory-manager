@@ -5,7 +5,7 @@ A bilingual inventory app built for a small shop and warehouse in France. The te
 Scan a barcode or QR code, upload a product photo, or search by name. Add an entire delivery at once, then record sales as items leave the shop. Each sale updates the shared balance and keeps the original selling price in euros.
 
 - **Staff** can add products, receive stock and record sales.
-- **Managers** can also correct quantities, change prices and reverse mistakes.
+- **Managers** can also edit product names and barcodes, archive or restore products, correct quantities, change prices and reverse mistakes.
 - **Admins** manage team access and create encrypted backups with product photos.
 
 ## Private deployment
