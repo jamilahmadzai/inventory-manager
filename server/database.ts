@@ -1,3 +1,4 @@
+import { migrations } from './migrations.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -58,15 +59,7 @@ export async function migrate(db: Pool) {
     await c.query(
       'CREATE TABLE IF NOT EXISTS migrations(name text PRIMARY KEY, applied timestamptz NOT NULL DEFAULT now())',
     )
-    for (const name of [
-      '001_inventory.sql',
-      '002_recovery.sql',
-      '003_reversals.sql',
-      '004_backups.sql',
-      '005_product_sync.sql',
-      '006_storage.sql',
-      '007_inventory_reads.sql',
-    ]) {
+    for (const name of migrations) {
       if (!(await c.query('SELECT 1 FROM migrations WHERE name=$1', [name])).rowCount) {
         await c.query(readFileSync(resolve('server', name), 'utf8'))
         await c.query('INSERT INTO migrations(name) VALUES ($1)', [name])

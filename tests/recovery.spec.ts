@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, post, user, switchHomeToEnglish } from './local.ts'
+import { click, test, expect, post, user, switchHomeToEnglish } from './local.ts'
 import type { Page, APIRequestContext } from '@playwright/test'
 import type { Product } from '../src/inventory.ts'
-const click = (p: Page, name: string | RegExp) =>
-  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
 const snapshot = async (client: APIRequestContext): Promise<Product[]> =>
   (await (await client.get('/api/inventory')).json()).items
 async function seed(p: Page, url: string, quantity = 10) {

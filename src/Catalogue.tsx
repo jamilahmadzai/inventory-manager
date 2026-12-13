@@ -1,3 +1,4 @@
+import { limits } from './limits.ts'
 import { ArrowDownUp, ChevronDown, Tag } from 'lucide-react'
 import { normalized, searchProducts, type Product } from './inventory.ts'
 import { ProductRow, type Text, type UI } from './shared.tsx'
@@ -26,7 +27,7 @@ export function CategoryField({
       {t('Catégorie', 'Category')}
       <input
         list="categories"
-        maxLength={48}
+        maxLength={limits.category}
         value={value}
         placeholder={t('Choisir ou saisir', 'Choose or type')}
         onChange={(e) => change(e.target.value)}

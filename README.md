@@ -26,4 +26,8 @@ npm start
 
 Open [Pamir Inventory](http://127.0.0.1:4217/) and create the first Admin account. The app starts its own local PostgreSQL database. Use sample products and keep this development server private.
 
+## Check changes
+
+Run `npm run check` for formatting, TypeScript and rule tests. After the [browser setup](docs/guide.md#verify), run `npm run verify` for those checks plus the simulated cloud tests, local build and mobile browser suite. Neither command deploys anything.
+
 See the [user guide](docs/guide.md) for camera capture, [phone installation and pilot checks](docs/guide.md#install-on-a-phone), backups and tests.

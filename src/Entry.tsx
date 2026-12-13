@@ -1,3 +1,4 @@
+import { limits } from './limits.ts'
 import { Capture } from './Capture.tsx'
 import { CategoryField } from './Catalogue.tsx'
 import { Feedback } from './Feedback.tsx'
@@ -10,7 +11,7 @@ import {
   normalized,
   similarNames,
   type Product,
-  InventoryError,
+  errorCode,
   money,
   unitPrice,
   whole,
@@ -122,7 +123,7 @@ export function Entry({
     } catch (e) {
       setPrevious(item)
       locked.current = false
-      setError(e instanceof InventoryError ? e.message : 'storage')
+      setError(errorCode(e))
     }
   }
   return (
@@ -207,7 +208,7 @@ export function Entry({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              maxLength={120}
+              maxLength={limits.productName}
               placeholder={t('Huile d’olive 500 ml', 'Olive oil 500 ml')}
             />
           </label>

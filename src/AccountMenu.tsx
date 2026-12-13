@@ -30,7 +30,9 @@ export function AccountMenu({
   useEffect(() => {
     if (!open) return
     const buttons = () =>
-      Array.from(root.current?.querySelectorAll<HTMLButtonElement>('.account-options button:enabled') ?? [])
+      Array.from(
+        root.current?.querySelectorAll<HTMLButtonElement>('.account-options button:enabled') ?? [],
+      )
     buttons()[0]?.focus({ preventScroll: true })
     function outside(event: Event) {
       if (!root.current?.contains(event.target as Node)) setOpen(false)

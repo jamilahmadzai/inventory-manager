@@ -3,7 +3,16 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "prettier": {
+    "printWidth": 105,
+    "semi": false,
+    "singleQuote": true
+  },
   "scripts": {
+    "format:check": "prettier --check 'src/**/*.{ts,tsx}' '{functions,server,tests}/**/*.{ts,mjs}' playwright.config.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run format:check && npm run typecheck && npm test",
+    "verify": "npm run check && npm run test:cloud && npm run build && npm run test:browser",
     "build": "tsc --noEmit && vite build",
     "build:cloud": "tsc --noEmit && vite build --mode cloud",
     "test:cloud": "node --experimental-strip-types tests/cloud.mjs",
@@ -31,6 +40,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "bwip-js": "4.11.4",
+    "prettier": "3.10.2",
     "typescript": "7.0.2",
     "vite": "8.4.2"
   }

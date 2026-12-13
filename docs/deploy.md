@@ -11,7 +11,7 @@ Use a new, empty Supabase project in an EU region and a Cloudflare Pages project
 
 ## Upgrade an existing database from migration 006 to 007
 
-For a project already running migrations 001 through 006, use only [007_inventory_reads.sql](../server/007_inventory_reads.sql) for this update. The new installer already includes it for empty projects. The local server applies outstanding migrations automatically.
+For a project already running migrations 001 through 006, use only [007_inventory_reads.sql](../server/007_inventory_reads.sql) for this update. The new installer already includes it for empty projects. The local server applies outstanding migrations automatically. When adding a numbered SQL file, register it in [the migration list](../server/migrations.ts) for local databases and new hosted installations. Document the upgrade for existing hosted databases separately.
 
 1. Verify a fresh backup and schedule the update when the team is idle. Index creation can briefly block writes.
 2. Run migration 007 once in a single transaction with the search path set to `public, pg_catalog`. Confirm that `products_changed`, `product_sales` and `pending_expiry` exist and that an inactive account still cannot read stock or history. Resolve any error before releasing the app.
@@ -30,7 +30,7 @@ For a project already running migrations 001 through 006, use only [007_inventor
 
 ## Release checks and rollback
 
-1. Before uploading, run `npm run build`, `npm test`, `npm run test:cloud`, `npm run test:browser` and `sh server/pages-build.sh`. The cloud test runs in a disposable local cluster with simulated Auth and Storage. It encrypts and verifies an export, restores a separate database and checks balances, photos, reversal links and disabled staff accounts.
+1. Before uploading, run [`npm run verify`](guide.md#verify), then `sh server/pages-build.sh`. The cloud test runs in a disposable local cluster with simulated Auth and Storage. It encrypts and verifies an export, restores a separate database and checks balances, photos, reversal links and disabled staff accounts.
 2. The packaging script tests the compiled Worker with local static files. It checks signed-out access, required assets, install icons and archive integrity. It rejects unexpected files and keeps the previous ZIP intact on failure. Only use the output after a successful build. Record the commit and the SHA-256 printed in the retained filename for each deployed release. Keep a private copy of that ZIP outside the build cache. A release ZIP contains application code. The separate encrypted inventory backup contains the shop data.
 3. After upload, check sign-in and signed-out restrictions, then verify the shop, stock counts, a private photo, linked history and the latest verified backup as Admin. Use an isolated environment for test transactions.
 4. If the app fails, pause entries and deploy the previous known working ZIP with its matching bindings. Compare its SHA-256 with the recorded value before upload. Migration 007 can stay in place. Check access, product balances and pending saves before reopening. Rolling back app code leaves database changes intact. For data loss, follow the [isolated restore procedure](guide.md#restore-an-isolated-copy) and reconcile later transactions before any cutover.

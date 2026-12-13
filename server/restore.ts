@@ -1,3 +1,4 @@
+import { limits } from '../src/limits.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
@@ -9,7 +10,7 @@ import { catalog } from './backup.ts'
 import { code, carton, category, grid } from './stock.ts'
 
 const detail = z.strictObject({
-  name: z.string().min(1).max(120),
+  name: z.string().min(1).max(limits.productName),
   code: code.optional(),
   category: category.optional(),
   carton: carton.optional(),

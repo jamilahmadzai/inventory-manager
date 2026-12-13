@@ -1,3 +1,4 @@
+import { limits } from './limits.ts'
 // The same binary format is read by the phone and the isolated Node restore tool.
 // V1: magic, salt, nonce, AES-GCM ciphertext including the authentication tag.
 // Plaintext: catalog byte length, UTF-8 catalog, then separate JPEGs in product order.
@@ -41,7 +42,8 @@ export async function digest(data: Bytes) {
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('')
 }
 async function keyFor(phrase: string, header: Bytes) {
-  if (phrase.trim().length < 16 || phrase.length > 256) throw Error('phrase')
+  if (phrase.trim().length < limits.passphrase.min || phrase.length > limits.passphrase.max)
+    throw Error('phrase')
   const key = await crypto.subtle.importKey('raw', utf8.encode(phrase), 'PBKDF2', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: header.subarray(8, 24) },

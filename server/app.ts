@@ -1,3 +1,4 @@
+import { headers, maxRequestBytes, readCookie, sessionSeconds } from './http.ts'
 import { createServer, type IncomingMessage } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
@@ -20,7 +21,7 @@ async function payload(req: IncomingMessage) {
   const chunks: Buffer[] = []
   for await (const part of req) {
     bytes += part.length
-    if (bytes > 1_300_000) throw new InventoryError('invalid')
+    if (bytes > maxRequestBytes) throw new InventoryError('invalid')
     chunks.push(part)
   }
   return JSON.parse(Buffer.concat(chunks).toString())
@@ -37,19 +38,9 @@ export async function server(db: Pool, port = 0, recovered = false) {
     const host = '127.0.0.1:' + req.socket.localPort
     const origin = 'http://' + host
     const cookie = 'inventory_' + req.socket.localPort
-    const token =
-      req.headers.cookie
-        ?.split('; ')
-        .find((s) => s.startsWith(cookie + '='))
-        ?.slice(cookie.length + 1) ?? ''
+    const token = readCookie(req.headers.cookie, cookie)
     const post = req.method === 'POST'
-    res.setHeader('Cache-Control', 'private, no-store')
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-    )
-    res.setHeader('X-Content-Type-Options', 'nosniff')
-    res.setHeader('Referrer-Policy', 'no-referrer')
+    for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
     function json(body: unknown, status = 200) {
       res.writeHead(status, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(body))
@@ -75,20 +66,18 @@ export async function server(db: Pool, port = 0, recovered = false) {
         return res.end(file)
       }
       const body = post ? await payload(req) : undefined
-      const result = await transaction(db, async (c) => {
-        return api(
-          c,
+      const result = await transaction(db, (c) =>
+        api(c, {
           url,
           post,
           token,
           body,
-          req.headers['x-expected-member'],
-          req.headers['x-inventory-revision'],
+          expected: req.headers['x-expected-member'],
+          since: req.headers['x-inventory-revision'],
           recovered,
-          undefined,
-          req.headers['x-inventory-view'] === 'compact',
-        )
-      })
+          compact: req.headers['x-inventory-view'] === 'compact',
+        }),
+      )
       if (result.cookie !== undefined)
         res.setHeader(
           'Set-Cookie',
@@ -96,7 +85,7 @@ export async function server(db: Pool, port = 0, recovered = false) {
             '=' +
             result.cookie +
             '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
-            (result.cookie ? 43200 : 0),
+            (result.cookie ? sessionSeconds : 0),
         )
       if (result.image) {
         res.writeHead(200, { 'Content-Type': 'image/jpeg' })

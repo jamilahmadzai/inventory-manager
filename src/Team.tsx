@@ -1,10 +1,11 @@
+import { limits } from './limits.ts'
 import { PasswordField } from './PasswordField.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Install, type useInstall } from './Install.tsx'
 import { Backup, type BackupState } from './Backup.tsx'
 import { Check, KeyRound, LogOut, Settings, UserRound, UserRoundPlus } from 'lucide-react'
 import { api, signOut, sync, type Snapshot } from './store.ts'
-import type { Member, Role } from './inventory.ts'
+import { errorCode, type Member, type Role } from './inventory.ts'
 import { Feedback, Skeleton } from './Feedback.tsx'
 import type { Text } from './shared.tsx'
 
@@ -71,7 +72,7 @@ export function Team({
       await task()
       setMessage({ at, code: 'ok' })
     } catch (e) {
-      setMessage({ at, code: (e as Error).message })
+      setMessage({ at, code: errorCode(e) })
     } finally {
       setBusy(false)
     }
@@ -229,8 +230,8 @@ export function Team({
                     name="name"
                     aria-invalid={message?.at === 'add' && message.code === 'duplicate'}
                     required
-                    minLength={2}
-                    maxLength={40}
+                    minLength={limits.username.min}
+                    maxLength={limits.username.max}
                     autoCapitalize="none"
                     autoComplete="off"
                   />
@@ -274,7 +275,7 @@ export function Team({
                 >
                   <label>
                     {t('Nom du magasin', 'Shop name')}
-                    <input name="name" defaultValue={shop} maxLength={64} required />
+                    <input name="name" defaultValue={shop} maxLength={limits.shopName} required />
                   </label>
                   <button className="secondary">{t('Enregistrer', 'Save settings')}</button>
                   {feedback('shop')}

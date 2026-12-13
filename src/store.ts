@@ -1,4 +1,11 @@
-import { InventoryError, type Product, type Movement, type Member, type Language } from './inventory.ts'
+import {
+  InventoryError,
+  responseError,
+  type Product,
+  type Movement,
+  type Member,
+  type Language,
+} from './inventory.ts'
 
 export type Snapshot = { user: Member; name: string; revision: string; items?: Product[] }
 
@@ -55,7 +62,7 @@ export async function api<T = unknown>(path: string, body?: unknown, revision?: 
   })
   if (version !== sessionVersion) throw new InventoryError('login')
   if (response.status >= 500 || !data || typeof data !== 'object') throw new InventoryError('offline')
-  if (!response.ok) throw new InventoryError(data.error ?? 'offline')
+  if (!response.ok) throw responseError(data.error)
   return data
 }
 

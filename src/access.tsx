@@ -1,3 +1,4 @@
+import { limits } from './limits.ts'
 import { PasswordField } from './PasswordField.tsx'
 import { Feedback, Skeleton } from './Feedback.tsx'
 import {
@@ -13,7 +14,7 @@ import {
 import { createRoot } from 'react-dom/client'
 import mark from '../public/inventory.svg?raw'
 import { ArrowRight } from 'lucide-react'
-import type { Member, Language } from './inventory.ts'
+import { errorCode, type Member, type Language } from './inventory.ts'
 import { api, bindAccount, readLanguage, saveLanguage } from './store.ts'
 import './styles.css'
 
@@ -89,8 +90,9 @@ function Access() {
       await api(setup ? 'setup' : 'login', { name: form.get('name'), password: form.get('password') })
       await load()
     } catch (e) {
-      if ((e as Error).message === 'forbidden') await load()
-      else setError((e as Error).message)
+      const code = errorCode(e)
+      if (code === 'forbidden') await load()
+      else setError(code)
     } finally {
       setBusy(false)
     }
@@ -144,8 +146,8 @@ function Access() {
               {t('Identifiant', 'Username')}
               <input
                 name="name"
-                minLength={2}
-                maxLength={40}
+                minLength={limits.username.min}
+                maxLength={limits.username.max}
                 autoCapitalize="none"
                 autoComplete="username"
                 required
@@ -194,11 +196,11 @@ function Access() {
 }
 // Also handles a stale or unreachable application bundle after an update.
 class AppBoundary extends Component<{ children: ReactNode }> {
-  state = { failed: false }
+  override state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
   }
-  render() {
+  override render() {
     if (!this.state.failed) return this.props.children
     const en = document.documentElement.lang === 'en' || readLanguage() === 'en'
     return (

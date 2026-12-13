@@ -71,6 +71,7 @@ try {
   const owner = randomUUID()
   const pass = randomUUID()
   const files = new Map()
+  let uploadFailure
   const logins = new Map([['owner@example.invalid', { id: owner, password: pass }]])
   await db.query(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
     CREATE SCHEMA auth; CREATE SCHEMA storage;
@@ -85,6 +86,7 @@ try {
     assert.equal(url.host, 'mock.supabase.co')
     if (url.pathname.startsWith('/storage/v1/object/')) {
       const file = url.pathname.split('/').pop()
+      if (init.method === 'POST' && uploadFailure) return new Response(null, { status: uploadFailure })
       if (init.method === 'POST') files.set(file, init.body)
       return new Response(files.get(file))
     }
@@ -103,18 +105,14 @@ try {
   }
   const ask = (path, token, body) =>
     transaction(db, (c) =>
-      api(
-        c,
-        new URL('/api/' + path, origin),
-        body !== undefined,
+      api(c, {
+        url: new URL('/api/' + path, origin),
+        post: body !== undefined,
         token,
         body,
-        undefined,
-        undefined,
-        false,
         cloud,
-        true,
-      ),
+        compact: true,
+      }),
     )
   await assert.rejects(ask('setup', '', { name: 'admin', password: pass }), /forbidden/)
   await assert.rejects(ask('login', '', { name: 'admin', password: randomUUID() }), /login/)
@@ -147,7 +145,20 @@ try {
       },
     },
   })
+  // A transient upload failure must leave the same request available for explicit retry.
+  for (const [status, reason] of [
+    [503, 'offline'],
+    [429, 'locked'],
+  ]) {
+    uploadFailure = status
+    await assert.rejects(ask('commit', token, { key }), { message: reason })
+    assert.equal((await ask('recovery', token, { key })).data.state, 'pending')
+    assert.deepEqual((await ask('inventory', token)).data.items, [])
+  }
+  uploadFailure = undefined
   const [item] = (await ask('commit', token, { key })).data.items
+  const replay = await ask('commit', token, { key })
+  assert.deepEqual(replay.data.items, [item])
   assert.equal(item.count, 10)
   assert.equal(await latest(), undefined)
   assert.equal(files.size, 1)

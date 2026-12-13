@@ -1,3 +1,4 @@
+import { limits } from './limits.ts'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import type { Text } from './shared.tsx'
@@ -17,6 +18,7 @@ export function PasswordField({
   const input = useRef<HTMLInputElement>(null)
   const [visible, setVisible] = useState(false)
   const phrase = name === 'phrase' || name === 'repeat'
+  const length = phrase ? limits.passphrase : limits.password
   const action = phrase
     ? visible
       ? t('Masquer la phrase secrète', 'Hide passphrase')
@@ -56,8 +58,8 @@ export function PasswordField({
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          minLength={phrase ? 16 : 10}
-          maxLength={phrase ? 256 : 128}
+          minLength={length.min}
+          maxLength={length.max}
           required
         />
         <button

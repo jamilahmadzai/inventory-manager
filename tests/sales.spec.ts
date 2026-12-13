@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
-import { test, expect, post, user, uploadPhoto, switchHomeToEnglish } from './local.ts'
+import { click, test, expect, post, user, uploadPhoto, switchHomeToEnglish } from './local.ts'
 import type { Product } from '../src/inventory.ts'
-const click = (p: Page, name: string | RegExp) =>
-  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
 const inventory = async (p: Page): Promise<Product[]> =>
   (await (await p.request.get('/api/inventory')).json()).items
 async function member(page: Page, browser: Browser, url: string, role: 'staff' | 'manager') {

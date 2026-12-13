@@ -1,36 +1,9 @@
 import { useEffect, useState, useRef } from 'react'
 import { api, sync, type Snapshot } from './store.ts'
-import { money, type Product } from './inventory.ts'
+import { isRejectedChange, money, type Product } from './inventory.ts'
 import type { UI } from './shared.tsx'
+import type { Receipt } from './requests.ts'
 
-// Only opaque IDs survive a reload. Each tab can have a distinct request.
-function prefix(user: string) {
-  return 'inventory-pending:' + user + ':'
-}
-export function remember(user: string, key: string) {
-  const id = prefix(user) + key
-  localStorage.setItem(id, '1')
-  if (localStorage.getItem(id) !== '1') throw Error('storage')
-}
-export function forget(user: string, key: string) {
-  try {
-    localStorage.removeItem(prefix(user) + key)
-  } catch {
-    // A leftover ID is safe to check again. Never repeat a confirmed write.
-  }
-}
-export function unfinished(user: string) {
-  const start = prefix(user)
-  try {
-    return Object.keys(localStorage)
-      .filter((key) => key.startsWith(start))
-      .map((key) => key.slice(start.length))
-      .find((key) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(key))
-  } catch {
-    return null // Storage unavailable. Do not start a second request.
-  }
-}
-export type Receipt = { id: string; key: string; kind: string; reverses?: string | null }
 type Result =
   | { state: 'unsaved' }
   | ({ state: 'saved' } & Receipt)
@@ -103,11 +76,7 @@ export function Recovery({
         throw Error('unconfirmed')
       }
     } catch (e) {
-      const reason = (e as Error).message
-      if (
-        action === 'retry' &&
-        ['changed', 'duplicate', 'invalid', 'insufficient', 'forbidden'].includes(reason)
-      ) {
+      if (action === 'retry' && isRejectedChange(e)) {
         setError('changed')
       } else {
         setResult(undefined)

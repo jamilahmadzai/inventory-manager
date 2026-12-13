@@ -1,3 +1,4 @@
+import { limits, signatureLength } from '../src/limits.ts'
 import type { Supabase } from './supabase.ts'
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
@@ -6,14 +7,15 @@ import {
   canAmend,
   cleanCategory,
   InventoryError,
+  isRejectedChange,
   updateReference,
   type Member,
   type Product,
 } from '../src/inventory.ts'
 import { hash } from './auth.ts'
 
-export const category = z.string().transform(cleanCategory).pipe(z.string().min(1).max(48))
-export const code = z.string().trim().min(1).max(1024)
+export const category = z.string().transform(cleanCategory).pipe(z.string().min(1).max(limits.category))
+export const code = z.string().trim().min(1).max(limits.code)
 const count = z.int().nonnegative()
 const cents = z.int().positive()
 export const carton = z.strictObject({ code, units: z.int().min(2) })
@@ -26,10 +28,10 @@ const jpeg = z
     const data = bytes(url)!
     return data.length > 4 && data.at(-2) === 0xff && data.at(-1) === 0xd9
   })
-export const grid = z.array(z.int().min(0).max(255)).length(300)
+export const grid = z.array(z.int().min(0).max(255)).length(signatureLength)
 const details = z
   .strictObject({
-    name: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).max(limits.productName),
     category: category.optional(),
     cents,
     code: code.optional(),
@@ -59,7 +61,7 @@ const reference = z.strictObject({
   version: count,
   linkCode: code.nullable().optional(),
   category: category.nullable().optional(),
-  name: z.string().trim().min(1).max(120).optional(),
+  name: z.string().trim().min(1).max(limits.productName).optional(),
   carton: carton.nullable().optional(),
   archived: z.boolean().optional(),
   unblockCode: code.optional(),
@@ -67,7 +69,7 @@ const reference = z.strictObject({
   photo: z.strictObject({ photo: jpeg, signature: grid }).optional(),
 })
 const base = { key: z.uuid(), id: z.uuid(), count, cents }
-const reasonText = z.string().trim().min(1).max(240)
+const reasonText = z.string().trim().min(1).max(limits.reason)
 const adjust = z.discriminatedUnion('kind', [
   z.strictObject({ ...base, kind: z.literal('price'), value: cents }),
   z.strictObject({
@@ -259,10 +261,11 @@ export async function commit(c: PoolClient, user: Member, body: unknown, cloud?:
   try {
     await writeStock(c, user, 'kind' in command ? '/api/adjust' : '/api/stock', command, cloud)
   } catch (e) {
-    if (!(e instanceof InventoryError)) throw e
+    if (!isRejectedChange(e)) throw e
     await c.query('ROLLBACK TO SAVEPOINT applying_change')
-    return e.message
+    return e
   }
+  return undefined
 }
 
 export async function writeStock(

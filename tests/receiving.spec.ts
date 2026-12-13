@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, post, uploadPhoto, switchHomeToEnglish } from './local.ts'
+import { click, test, expect, post, uploadPhoto, switchHomeToEnglish } from './local.ts'
 import type { Page } from '@playwright/test'
 import type { Product } from '../src/inventory.ts'
-const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 const upload = (p: Page, code: string) =>
   p
     .locator('input[type=file]')

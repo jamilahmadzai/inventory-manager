@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, uploadPhoto, testImages, post } from './local.ts'
+import { click, test, expect, uploadPhoto, testImages, post } from './local.ts'
 import type { Page } from '@playwright/test'
 test.beforeEach(async ({ page }) => testImages(page))
-const click = (p: Page, name: string | RegExp) =>
-  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
 const upload = (p: Page, file: string) =>
   p
     .locator('input[type=file]')

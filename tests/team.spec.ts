@@ -1,4 +1,5 @@
 import {
+  click,
   trial as test,
   expect,
   post,
@@ -11,8 +12,6 @@ import type { Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 
-const click = (p: Page, name: string | RegExp) =>
-  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
 const english = async (p: Page) => {
   await p.goto('/')
   await click(p, 'Switch to English')

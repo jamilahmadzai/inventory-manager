@@ -1,3 +1,4 @@
+import { limits } from '../src/limits.ts'
 import type { Supabase } from './supabase.ts'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
@@ -8,14 +9,14 @@ import { InventoryError } from '../src/inventory.ts'
 
 export const password = z
   .string()
-  .min(10)
-  .max(128)
-  .refine((p) => p.trim().length >= 10)
+  .min(limits.password.min)
+  .max(limits.password.max)
+  .refine((p) => p.trim().length >= limits.password.min)
 const loginName = z
   .string()
   .trim()
-  .min(2)
-  .max(40)
+  .min(limits.username.min)
+  .max(limits.username.max)
   .regex(/^[\p{L}\p{N}_. -]+$/u)
   .transform((n) => n.normalize('NFC').toLowerCase())
 const credentials = z.strictObject({ name: loginName, password })

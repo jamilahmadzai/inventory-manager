@@ -1,14 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { test, post, user, expect, switchHomeToEnglish, openAccount } from './local.ts'
+import { click, test, post, user, expect, switchHomeToEnglish, openAccount } from './local.ts'
 import { seal, unseal } from '../src/archive.ts'
 import { restoreCopy } from '../server/restore.ts'
 import { pool } from '../server/database.ts'
 import { server } from '../server/app.ts'
 
-const click = (p: Page, name: string | RegExp) =>
-  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
 const status = async (p: Page) => (await p.request.get('/api/backup')).json()
 async function panel(page: Page) {
   await page.goto('/')

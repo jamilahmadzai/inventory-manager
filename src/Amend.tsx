@@ -1,6 +1,7 @@
+import { limits } from './limits.ts'
 import { Feedback } from './Feedback.tsx'
 import { useState } from 'react'
-import { money, unitPrice, whole, type Product, type Adjustment } from './inventory.ts'
+import { errorCode, money, unitPrice, whole, type Product, type Adjustment } from './inventory.ts'
 import type { UI } from './shared.tsx'
 
 export type BulkMode = 'add' | 'remove'
@@ -85,7 +86,7 @@ export function Amend({
             price ? { ...base, kind: 'price' } : { ...base, kind: 'correction', reason: reason.trim() },
           )
         } catch (e) {
-          setError((e as Error).message)
+          setError(errorCode(e))
         }
       }}
     >
@@ -139,7 +140,12 @@ export function Amend({
         {!price && (
           <label>
             {t('Motif de la correction', 'Reason for correction')}
-            <input required maxLength={240} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <input
+              required
+              maxLength={limits.reason}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
           </label>
         )}
         {usable && !problem && (

@@ -1,3 +1,4 @@
+import { limits } from './limits.ts'
 import { PasswordField } from './PasswordField.tsx'
 import { Feedback } from './Feedback.tsx'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
@@ -128,7 +129,8 @@ export function Backup({
     setChecked(undefined)
     setBusy(true)
     try {
-      if (!verify && (phrase.trim().length < 16 || phrase !== fields.get('repeat'))) throw Error('match')
+      if (!verify && (phrase.trim().length < limits.passphrase.min || phrase !== fields.get('repeat')))
+        throw Error('match')
       const previous = chosen?.name ? await readFile(chosen, phrase) : undefined
       if (verify) {
         if (!previous) throw Error('invalid')
@@ -164,7 +166,8 @@ export function Backup({
       }
       form.reset()
     } catch (e) {
-      setError((e as Error).message || 'invalid')
+      // Web Crypto can reject a wrong passphrase or damaged file with an empty message.
+      setError(e instanceof Error && e.message ? e.message : 'invalid')
     } finally {
       setBusy(false)
       setProgress(undefined)

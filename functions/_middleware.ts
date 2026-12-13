@@ -1,3 +1,4 @@
+import { headers, maxRequestBytes, readCookie, sessionSeconds } from '../server/http.ts'
 import { Pool } from 'pg'
 import { api, failure } from '../server/api.ts'
 import { transaction } from '../server/transaction.ts'
@@ -17,14 +18,6 @@ type Context = {
 }
 
 const cookie = '__Host-inventory'
-const headers = {
-  'Cache-Control': 'private, no-store',
-  'Content-Security-Policy':
-    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-}
 function json(value: unknown, status = 200) {
   return Response.json(value, { status, headers })
 }
@@ -39,7 +32,7 @@ async function payload(request: Request) {
     const { value, done } = await reader.read()
     if (done) return JSON.parse(text + decoder.decode())
     bytes += value.length
-    if (bytes > 1_300_000) throw new InventoryError('invalid')
+    if (bytes > maxRequestBytes) throw new InventoryError('invalid')
     text += decoder.decode(value, { stream: true })
   }
 }
@@ -71,6 +64,7 @@ export async function currentInventory(
       revision: row.revision,
       user: { id: row.id, name: row.username, role: row.role },
     })
+  return undefined
 }
 
 export async function onRequest({ request, env, next }: Context) {
@@ -88,12 +82,7 @@ export async function onRequest({ request, env, next }: Context) {
   )
     return json({ error: 'forbidden' }, 403)
 
-  const token =
-    request.headers
-      .get('Cookie')
-      ?.split(/;\s*/)
-      .find((part) => part.startsWith(cookie + '='))
-      ?.slice(cookie.length + 1) ?? ''
+  const token = readCookie(request.headers.get('Cookie'), cookie)
   const signed = /^[a-f0-9]{64}$/.test(token)
   const isApi = path.startsWith('/api/')
   if (
@@ -139,18 +128,16 @@ export async function onRequest({ request, env, next }: Context) {
       if (current) return current
     }
     const result = await transaction(db, (c) =>
-      api(
-        c,
+      api(c, {
         url,
         post,
         token,
         body,
         expected,
-        revision,
-        false,
+        since: revision,
         cloud,
-        request.headers.get('X-Inventory-View') === 'compact',
-      ),
+        compact: request.headers.get('X-Inventory-View') === 'compact',
+      }),
     )
     if (result.image)
       return new Response(new Uint8Array(result.image), {
@@ -164,7 +151,7 @@ export async function onRequest({ request, env, next }: Context) {
           '=' +
           result.cookie +
           '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' +
-          (result.cookie ? 43200 : 0),
+          (result.cookie ? sessionSeconds : 0),
       )
     return response
   } catch (error) {

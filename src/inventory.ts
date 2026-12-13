@@ -1,3 +1,4 @@
+import { signatureLength } from './limits.ts'
 export type Mode = 'receive' | 'sell'
 export type Language = 'fr' | 'en'
 export type Role = 'admin' | 'manager' | 'staff'
@@ -105,22 +106,31 @@ export type Change = {
     | { create: Details }
 }
 
+const rejections = ['changed', 'invalid', 'duplicate', 'insufficient', 'forbidden'] as const
+const errorCodes = [...rejections, 'offline', 'locked', 'login', 'reference', 'storage'] as const
+export type ErrorCode = (typeof errorCodes)[number]
+
 export class InventoryError extends Error {
-  constructor(
-    publicCode:
-      | 'reference'
-      | 'storage'
-      | 'changed'
-      | 'duplicate'
-      | 'invalid'
-      | 'insufficient'
-      | 'forbidden'
-      | 'offline'
-      | 'login'
-      | 'locked',
-  ) {
-    super(publicCode)
+  readonly code: ErrorCode
+  constructor(code: ErrorCode) {
+    super(code)
+    this.code = code
   }
+}
+
+// Only these business failures can retire a request without checking the ledger.
+export function isRejectedChange(
+  error: unknown,
+): error is InventoryError & { code: (typeof rejections)[number] } {
+  return error instanceof InventoryError && rejections.some((code) => code === error.code)
+}
+
+export function errorCode(error: unknown): ErrorCode {
+  return error instanceof InventoryError ? error.code : 'offline'
+}
+
+export function responseError(value: unknown) {
+  return new InventoryError(errorCodes.find((code) => code === value) ?? 'offline')
 }
 
 // The printed 12-digit UPC-A and its 13-digit EAN scan denote the same item.
@@ -237,7 +247,7 @@ export function updateReference(
       updated.carton = { ...carton, code: carton.code.trim() }
     }
     if (photo) {
-      if (!photo.photo || photo.signature.length !== 300) throw new InventoryError('invalid')
+      if (!photo.photo || photo.signature.length !== signatureLength) throw new InventoryError('invalid')
       updated.photo = photo.photo
       updated.signature = photo.signature
     }

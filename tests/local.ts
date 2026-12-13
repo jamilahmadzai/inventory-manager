@@ -6,6 +6,9 @@ import { pool, migrate } from '../server/database.ts'
 import { server } from '../server/app.ts'
 
 export { expect }
+export const click = (p: Page, name: string | RegExp) =>
+  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
+
 export const user = (name: string) => ({ name, password: randomUUID() })
 export function post(client: APIRequestContext, url: string, path: string, data: object) {
   return client.post(url + '/api/' + path, { headers: { Origin: url }, data })

@@ -1,8 +1,9 @@
+import { limits } from './limits.ts'
 import { Feedback } from './Feedback.tsx'
 import { useEffect, useState } from 'react'
 import { api, validMovement } from './store.ts'
 import { ChevronDown, Undo2 } from 'lucide-react'
-import { money, type Adjustment, type Movement, type Product } from './inventory.ts'
+import { errorCode, money, type Adjustment, type Movement, type Product } from './inventory.ts'
 import type { Text, UI } from './shared.tsx'
 
 function label(m: Movement, t: Text) {
@@ -238,7 +239,7 @@ export function Reverse({
             reason: reason.trim(),
           })
         } catch (error) {
-          setError((error as Error).message)
+          setError(errorCode(error))
         }
       }}
     >
@@ -270,7 +271,7 @@ export function Reverse({
               {t('Motif de l’annulation', 'Reason for reversal')}
               <input
                 required
-                maxLength={240}
+                maxLength={limits.reason}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />

@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { test, expect, post, user, switchHomeToEnglish } from './local.ts'
+import { click, test, expect, post, user, switchHomeToEnglish } from './local.ts'
 
-const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 async function seed(page: Page, url: string) {
   const key = randomUUID()
   const response = await post(page.request, url, 'stock', {

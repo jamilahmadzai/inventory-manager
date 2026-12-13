@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
-import { test, expect, post, user, switchHomeToEnglish, openAccount } from './local.ts'
+import { click, test, expect, post, user, switchHomeToEnglish, openAccount } from './local.ts'
 
-const click = (p: Page, name: string | RegExp) =>
-  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
 const manifest = '/manifest.webmanifest'
 const files = [
   manifest,

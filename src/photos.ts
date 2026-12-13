@@ -1,3 +1,4 @@
+import { gridSide, signatureLength } from './limits.ts'
 import type { Product } from './inventory.ts'
 
 export type Input = { code?: string; photo?: string; signature?: number[] }
@@ -125,19 +126,19 @@ function decode(
 // No result from this comparison can identify an item without human confirmation.
 function signature(image: HTMLCanvasElement): number[] {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 10
+  canvas.width = canvas.height = gridSide
   const ctx = canvas.getContext('2d')!
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(image, 0, 0, 10, 10)
-  return Array.from(ctx.getImageData(0, 0, 10, 10).data).filter((_, i) => i % 4 !== 3)
+  ctx.drawImage(image, 0, 0, gridSide, gridSide)
+  return Array.from(ctx.getImageData(0, 0, gridSide, gridSide).data).filter((_, i) => i % 4 !== 3)
 }
 
 // Normalized cross-correlation makes brightness changes less important than label layout.
 function normalizedGrid(rgb: number[]) {
-  if (rgb.length !== 300) return null
+  if (rgb.length !== signatureLength) return null
   const channels = [0, 0, 0]
   rgb.forEach((value, i) => {
-    channels[i % 3] += value / 100
+    channels[i % 3] += value / (gridSide * gridSide)
   })
   // A solid colour can have a large RGB spread without containing a visible label.
   const variation = rgb.reduce((sum, n, i) => sum + (n - channels[i % 3]) ** 2, 0)
@@ -159,9 +160,9 @@ function normalizedGrid(rgb: number[]) {
 
 function rotateGrid(grid: number[]) {
   return grid.map((_, i) => {
-    const x = Math.floor(i / 3) % 10
-    const y = Math.floor(i / 30)
-    return grid[((9 - x) * 10 + y) * 3 + (i % 3)]
+    const x = Math.floor(i / 3) % gridSide
+    const y = Math.floor(i / (gridSide * 3))
+    return grid[((gridSide - 1 - x) * gridSide + y) * 3 + (i % 3)]
   })
 }
 

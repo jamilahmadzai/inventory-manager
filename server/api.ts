@@ -1,3 +1,4 @@
+import { limits } from '../src/limits.ts'
 import type { PoolClient } from 'pg'
 import type { Supabase } from './supabase.ts'
 import { z } from 'zod'
@@ -7,17 +8,21 @@ import { backup } from './backup.ts'
 import { historyPage, snapshot, writeStock, prepare, recovery, commit } from './stock.ts'
 
 let attempts: number[] = []
+type ApiRequest = {
+  url: URL
+  post: boolean
+  token: string
+  body?: unknown
+  expected?: string | string[]
+  since?: string | string[]
+  recovered?: boolean
+  cloud?: Supabase
+  compact: boolean
+}
+
 export async function api(
   c: PoolClient,
-  url: URL,
-  post: boolean,
-  token: string,
-  body: unknown,
-  expected: string | string[] | undefined,
-  since: string | string[] | undefined,
-  recovered: boolean,
-  cloud?: Supabase,
-  compact = false,
+  { url, post, token, body, expected, since, recovered = false, cloud, compact }: ApiRequest,
 ) {
   const path = url.pathname
   // Serialize mutations for the team. Auth, write, history and revision commit together.
@@ -68,14 +73,14 @@ export async function api(
   if (post && path === '/api/recovery') return { data: await recovery(c, user, body) }
   if (post && path === '/api/commit') {
     const error = await commit(c, user, body, cloud)
-    if (error)
-      return {
-        data: { error },
-        status: error === 'forbidden' ? 403 : error === 'invalid' ? 400 : 409,
-      }
+    if (error) {
+      // Return the rejection so the transaction commits the removal of this reservation.
+      const result = failure(error)
+      return { data: { error: result.error }, status: result.status }
+    }
   } else if (post && path === '/api/settings') {
     requireAdmin(user)
-    const { name } = z.strictObject({ name: z.string().trim().min(1).max(64) }).parse(body)
+    const { name } = z.strictObject({ name: z.string().trim().min(1).max(limits.shopName) }).parse(body)
     await c.query('UPDATE shop SET name=$1,revision=revision+1', [name])
   } else if (post && ['/api/stock', '/api/reference', '/api/adjust'].includes(path)) {
     await writeStock(c, user, path, body, cloud)
@@ -93,10 +98,10 @@ export async function api(
   }
 }
 export function failure(error: unknown) {
-  const code = (error as { code?: string }).code
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
   const reason =
     error instanceof InventoryError
-      ? error.message
+      ? error.code
       : error instanceof z.ZodError || error instanceof SyntaxError
         ? 'invalid'
         : code === '23505'

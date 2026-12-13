@@ -1,3 +1,4 @@
+import { limits } from './limits.ts'
 import { CategoryField } from './Catalogue.tsx'
 import { Feedback } from './Feedback.tsx'
 import { useState } from 'react'
@@ -8,7 +9,7 @@ import {
   findCode,
   isShared,
   normalized,
-  InventoryError,
+  errorCode,
   type Product,
   type ReferenceChange,
 } from './inventory.ts'
@@ -74,13 +75,8 @@ export function Reference({
         unblockCode: unblock,
       })
     } catch (e) {
-      setError(
-        e instanceof InventoryError && e.message === 'changed'
-          ? 'changed'
-          : e instanceof InventoryError && e.message === 'duplicate'
-            ? 'duplicate'
-            : 'save',
-      )
+      const reason = errorCode(e)
+      setError(reason === 'changed' || reason === 'duplicate' ? reason : 'save')
     }
   }
   return (
@@ -103,7 +99,12 @@ export function Reference({
         {manage && (
           <label>
             {t('Nom du produit', 'Product name')}
-            <input maxLength={120} required value={name} onChange={(e) => setName(e.target.value)} />
+            <input
+              maxLength={limits.productName}
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
             {duplicateName && (
               <small className="error" role="alert">
                 {t('Nom déjà utilisé.', 'Name already in use.')}
@@ -151,7 +152,7 @@ export function Reference({
           <label>
             {t('Code unitaire', 'Individual code')}
             <input
-              maxLength={1024}
+              maxLength={limits.code}
               disabled={flag}
               value={code}
               onChange={(e) => {
