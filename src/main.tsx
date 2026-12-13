@@ -10,7 +10,6 @@ import {
   type Product,
   type Language,
   type Change,
-  searchProducts,
   type ReferenceChange,
   money,
 } from './inventory.ts'
@@ -24,7 +23,9 @@ import { Identify } from './Identify.tsx'
 import { Reference } from './Reference.tsx'
 import { History, Reverse, reverseLabel } from './History.tsx'
 import { Entry } from './Entry.tsx'
-import { Photo, ProductRow, type Selection, type Text } from './shared.tsx'
+import { Dashboard } from './Dashboard.tsx'
+import { Catalogue } from './Catalogue.tsx'
+import { Photo, type Selection, type Text } from './shared.tsx'
 import { Recovery, unfinished, remember, forget } from './Recovery.tsx'
 import './styles.css'
 
@@ -64,6 +65,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const [screen, setScreen] = useState<Screen>({ page: 'home' })
   const [archived, setArchived] = useState(false)
   const [archiveError, setArchiveError] = useState(false)
+  const [category, setCategory] = useState('')
+  const [sort, setSort] = useState('recent')
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState<{ id: string; received: boolean }>()
   const noted = items.find((p) => p.id === notice?.id)
@@ -202,6 +205,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   function confirmed(data: Snapshot, key: string, saved = true) {
     refresh(data)
     setArchived(false)
+    setCategory('')
     setQuery('')
     const item = data.items?.find((p) => p.history.some((m) => m.key === key))
     if (saved && !item) throw new InventoryError('offline')
@@ -281,10 +285,6 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     : t('Photo et code', 'Photo and code')
   const archiveCount = items.filter((p) => p.archived).length
   const showingArchive = archived && !!archiveCount
-  const matches = searchProducts(
-    items.filter((p) => !!p.archived === showingArchive),
-    query,
-  )
   async function saveReference(change: ReferenceChange) {
     if (writing.current) return
     writing.current = true
@@ -293,6 +293,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       const data = await sync(latest.current, 'reference', change)
       refresh(data)
       if (change.archived !== undefined) setArchived(false)
+      if (change.archived !== undefined || change.category !== undefined) setCategory('')
       if (change.name || change.archived !== undefined || change.linkCode !== undefined) setQuery('')
       go({ page: 'details', item: data.items!.find((p) => p.id === change.id)!, updated: true })
     } finally {
@@ -459,6 +460,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                   )}
                 </>
               )}
+              {!showingArchive && <Dashboard items={items} {...ui} />}
               {items.length ? (
                 <>
                   {!!archiveCount && (
@@ -466,6 +468,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                       className="link"
                       onClick={() => {
                         setArchived(!showingArchive)
+                        setCategory('')
                         setQuery('')
                       }}
                     >
@@ -484,23 +487,17 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
                       onChange={(e) => setQuery(e.target.value)}
                     />
                   </label>
-                  <div className="between">
-                    <h2>
-                      {showingArchive
-                        ? t('Produits archivés', 'Archived products')
-                        : t('Produits', 'Products')}
-                    </h2>
-                    <small>{t('En stock', 'In stock')}</small>
-                  </div>
-                  {matches.map((item) => (
-                    <ProductRow
-                      key={item.id}
-                      {...ui}
-                      item={item}
-                      choose={() => go({ page: 'details', item })}
-                    />
-                  ))}
-                  {!matches.length && <p>{t('Aucun produit trouvé.', 'No products found.')}</p>}
+                  <Catalogue
+                    {...ui}
+                    items={items.filter((p) => !!p.archived === showingArchive)}
+                    archived={showingArchive}
+                    query={query}
+                    category={category}
+                    filter={setCategory}
+                    sort={sort}
+                    order={setSort}
+                    choose={(item) => go({ page: 'details', item })}
+                  />
                 </>
               ) : (
                 <section className="empty">
@@ -572,6 +569,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             </div>
             <div>
               <h2>{screen.item.name}</h2>
+              {screen.item.category && <small>{screen.item.category}</small>}
               <p>
                 {money(screen.item.cents, lang)} · {screen.item.count} {t('en stock', 'in stock')}
               </p>

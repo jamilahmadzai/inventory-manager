@@ -1,7 +1,9 @@
+import { CategoryField } from './Catalogue.tsx'
 import { Feedback } from './Feedback.tsx'
 import { useState } from 'react'
 import { Capture } from './Capture.tsx'
 import {
+  cleanCategory,
   codeKey,
   findCode,
   isShared,
@@ -31,6 +33,7 @@ export function Reference({
 }) {
   const [busy, setBusy] = useState(false)
   const [photo, setPhoto] = useState<ReferenceChange['photo']>()
+  const [category, setCategory] = useState(item.category ?? '')
   const [name, setName] = useState(item.name)
   const [code, setCode] = useState(item.code ?? '')
   const [unblock, setUnblock] = useState<string>()
@@ -39,7 +42,8 @@ export function Reference({
   const unit = flag ? '' : code.trim()
   const codeChanged = !flag && unit !== (item.code ?? '')
   const renamed = name.trim() !== item.name
-  const dirty = !!(photo || flag || codeChanged || renamed || unblock)
+  const categoryChanged = cleanCategory(category) !== (item.category ?? '')
+  const dirty = !!(categoryChanged || photo || flag || codeChanged || renamed || unblock)
   const others = items.filter((p) => p.id !== item.id)
   const duplicateName = others.some((p) => normalized(p.name) === normalized(name))
   const duplicate =
@@ -62,6 +66,7 @@ export function Reference({
       await save({
         id: item.id,
         version: item.referenceVersion ?? 0,
+        category: categoryChanged ? cleanCategory(category) || null : undefined,
         name: renamed ? name.trim() : undefined,
         photo,
         linkCode: codeChanged ? unit || null : undefined,
@@ -106,6 +111,7 @@ export function Reference({
             )}
           </label>
         )}
+        {manage && <CategoryField items={items} value={category} change={setCategory} t={t} />}
         <Capture
           t={t}
           onBusy={(v) => {

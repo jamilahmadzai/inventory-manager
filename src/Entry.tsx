@@ -1,7 +1,9 @@
+import { CategoryField } from './Catalogue.tsx'
 import { Feedback } from './Feedback.tsx'
 import { useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, Minus, Plus, Package } from 'lucide-react'
 import {
+  cleanCategory,
   findCode,
   isShared,
   normalized,
@@ -40,6 +42,7 @@ export function Entry({
   const { item, input } = selection
   const sell = mode === 'sell'
   const [name, setName] = useState('')
+  const [category, setCategory] = useState('')
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState(sell ? '1' : '')
   const [code, setCode] = useState(input?.code ?? '')
@@ -94,7 +97,15 @@ export function Entry({
           expectedCount: base,
           referenceVersion: item.referenceVersion,
         }
-      : { create: { ...input, code: code.trim() || undefined, name: name.trim(), cents } }
+      : {
+          create: {
+            ...input,
+            code: code.trim() || undefined,
+            name: name.trim(),
+            category: cleanCategory(category) || undefined,
+            cents,
+          },
+        }
     try {
       await save({
         key: crypto.randomUUID(),
@@ -113,7 +124,14 @@ export function Entry({
     <form
       className={sell ? 'entry' : 'entry receipt'}
       data-dirty={
-        !!(name || price || qty !== (sell ? '1' : '') || code !== (input?.code ?? '') || input?.photo)
+        !!(
+          name ||
+          category ||
+          price ||
+          qty !== (sell ? '1' : '') ||
+          code !== (input?.code ?? '') ||
+          input?.photo
+        )
       }
       onSubmit={submit}
       onChange={() => {
@@ -186,6 +204,7 @@ export function Entry({
             ))}
           </section>
         )}
+        {!item && <CategoryField items={items} value={category} change={setCategory} t={t} />}
         {blockedCode && (
           <p className="error" role="alert">
             {t(

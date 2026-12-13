@@ -6,11 +6,12 @@ import { codeKey, normalized } from '../src/inventory.ts'
 import { password, passwordHash } from './auth.ts'
 import { migrate, pool, transaction } from './database.ts'
 import { catalog } from './backup.ts'
-import { code, carton, grid } from './stock.ts'
+import { code, carton, category, grid } from './stock.ts'
 
 const detail = z.strictObject({
   name: z.string().min(1).max(120),
   code: code.optional(),
+  category: category.optional(),
   carton: carton.optional(),
   signature: grid.optional(),
   referenceVersion: z.int().nonnegative().optional(),

@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg'
 import {
   apply,
   canAmend,
+  cleanCategory,
   InventoryError,
   updateReference,
   type Member,
@@ -11,6 +12,7 @@ import {
 } from '../src/inventory.ts'
 import { hash } from './auth.ts'
 
+export const category = z.string().transform(cleanCategory).pipe(z.string().min(1).max(48))
 export const code = z.string().trim().min(1).max(1024)
 const count = z.int().nonnegative()
 const cents = z.int().positive()
@@ -28,6 +30,7 @@ export const grid = z.array(z.int().min(0).max(255)).length(300)
 const details = z
   .strictObject({
     name: z.string().trim().min(1).max(120),
+    category: category.optional(),
     cents,
     code: code.optional(),
     photo: jpeg.optional(),
@@ -55,6 +58,7 @@ const reference = z.strictObject({
   id: z.uuid(),
   version: count,
   linkCode: code.nullable().optional(),
+  category: category.nullable().optional(),
   name: z.string().trim().min(1).max(120).optional(),
   carton: carton.nullable().optional(),
   archived: z.boolean().optional(),

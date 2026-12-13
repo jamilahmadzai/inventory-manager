@@ -153,11 +153,22 @@ try {
   })
   assert.equal((await ask('inventory', admin)).data.items[0].count, 9)
   await assert.rejects(ask('reference', token, { id: item.id, version: 0, archived: true }), /forbidden/)
-  await ask('reference', admin, { id: item.id, version: 0, name: 'Soap 250 g', linkCode: 'SOAP' })
+  await assert.rejects(
+    ask('reference', token, { id: item.id, version: 0, category: 'Care' }),
+    /forbidden/,
+  )
+  await ask('reference', admin, {
+    id: item.id,
+    version: 0,
+    name: 'Soap 250 g',
+    linkCode: 'SOAP',
+    category: 'Personal care',
+  })
   await ask('reference', admin, { id: item.id, version: 1, archived: true })
   const archived = (await ask('inventory', token)).data.items[0]
   assert.equal(archived.archived, true)
   assert.equal(archived.name, 'Soap 250 g')
+  assert.equal(archived.category, 'Personal care')
   assert.equal(archived.count, 9)
   assert.deepEqual((await ask('photo/' + item.id, admin)).image, raw)
   await ask('reference', admin, { id: item.id, version: 2, archived: false })

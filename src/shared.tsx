@@ -45,6 +45,7 @@ export function ProductRow({
           <strong>{item.name}</strong>
         )}
         <small>
+          {item.category && item.category + ' · '}
           {money(item.cents, lang)} {t('l’unité', 'per item')}
         </small>
       </span>

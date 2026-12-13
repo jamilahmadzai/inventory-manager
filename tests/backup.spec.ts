@@ -61,6 +61,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
     target: {
       create: {
         name: 'Sample oil',
+        category: 'Épicerie',
         code: '0200000000011',
         carton: { code: 'CASE-24', units: 24 },
         cents: 650,
@@ -224,6 +225,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
       expect((await sendCopy('login', newAdmin)).status()).toBe(200)
       const recovered = await (await restored.request.get('/api/inventory')).json()
       expect(recovered).toEqual(snapshot)
+      expect(recovered.items[0].category).toBe('Épicerie')
       expect(
         (await (await restored.request.get(recovered.items[0].photo)).body()).equals(
           Buffer.from(image.split(',')[1], 'base64'),

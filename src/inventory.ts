@@ -18,18 +18,29 @@ export function whole(input: string) {
   return /^\d+$/.test(input.trim()) && value > 0 && Number.isSafeInteger(value) ? value : null
 }
 
-export function money(cents: number, language: Language) {
-  return new Intl.NumberFormat(language === 'fr' ? 'fr-FR' : 'en-IE', {
+export function money(cents: number | bigint, language: Language) {
+  const formatter = new Intl.NumberFormat(language === 'fr' ? 'fr-FR' : 'en-IE', {
     style: 'currency',
     currency: 'EUR',
-  }).format(cents / 100)
+  })
+  if (typeof cents === 'number') return formatter.format(cents / 100)
+  // Aggregate values can exceed the safe integer range even for valid stock records.
+  return formatter
+    .formatToParts(cents / 100n)
+    .map((part) => (part.type === 'fraction' ? String(cents % 100n).padStart(2, '0') : part.value))
+    .join('')
 }
 
 export function normalized(name: string) {
   return name.trim().replace(/\s+/gu, ' ').normalize('NFC').toLowerCase()
 }
 
+export function cleanCategory(value: string) {
+  return value.trim().replace(/\s+/gu, ' ').normalize('NFC')
+}
+
 export type Details = {
+  category?: string
   name: string
   cents: number
   code?: string
@@ -69,6 +80,7 @@ export type ReferenceChange = {
   version: number
   photo?: { photo: string; signature: number[] }
   name?: string
+  category?: string | null
   archived?: boolean
   linkCode?: string | null
   carton?: Details['carton'] | null
@@ -167,8 +179,9 @@ export function updateReference(
 ): Product[] {
   const product = items.find((p) => p.id === change.id)
   if (!product || (product.referenceVersion ?? 0) !== change.version) throw new InventoryError('changed')
-  const { name, linkCode, carton, markShared, unblockCode, archived, photo } = change
+  const { name, category, linkCode, carton, markShared, unblockCode, archived, photo } = change
   const privileged =
+    category !== undefined ||
     name !== undefined ||
     carton !== undefined ||
     archived !== undefined ||
@@ -176,6 +189,7 @@ export function updateReference(
     (linkCode !== undefined && (product.code || linkCode === null))
   if (privileged && !canAmend(role)) throw new InventoryError('forbidden')
   const edit =
+    category !== undefined ||
     name !== undefined ||
     carton !== undefined ||
     linkCode !== undefined ||
@@ -193,6 +207,8 @@ export function updateReference(
       if (!name.trim()) throw new InventoryError('invalid')
       updated.name = name.trim()
     }
+    if (category === null) delete updated.category
+    else if (category !== undefined) updated.category = category
     if (unblockCode) {
       const key = codeKey(unblockCode)
       if (!product.sharedCodes?.includes(key!)) throw new InventoryError('changed')
@@ -255,6 +271,7 @@ export function apply(items: Product[], change: Change, at: number): Product[] {
       'create' in target
         ? existing.id === key &&
           existing.name === target.create.name &&
+          existing.category === target.create.category &&
           existing.cents === target.create.cents &&
           existing.code === target.create.code &&
           existing.photo === target.create.photo &&
@@ -331,7 +348,15 @@ export function apply(items: Product[], change: Change, at: number): Product[] {
   if (balance < 0) throw new InventoryError('insufficient')
   if (!Number.isSafeInteger(balance) || !Number.isSafeInteger(quantity * product.cents))
     throw new InventoryError('invalid')
-  const event = { key, at, delta, balance, cents: product.cents, totalCents: quantity * product.cents }
+  const event = {
+    key,
+    at,
+    kind: mode,
+    delta,
+    balance,
+    cents: product.cents,
+    totalCents: quantity * product.cents,
+  }
   const updated = { ...product, count: balance, history: [event, ...product.history] }
   return [updated, ...items.filter((p) => p.id !== product.id)]
 }

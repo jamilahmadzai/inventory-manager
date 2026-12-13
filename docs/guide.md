@@ -90,6 +90,20 @@ An open app keeps the last confirmed stock visible and disables new saves when i
 - If the request is still pending, check the product and quantity. Use **Retry save / Réessayer** or **Discard request / Annuler la demande**. The server rechecks stock, price and permissions. If the server cannot be reached, reconnect before continuing. Avoid entering the same sale again.
 - An uncommitted request expires after 24 hours. If storage was cleared or you switch devices, check the product history before entering another sale. No changes are made offline. An interruption before preparation finishes cannot affect stock. Leave the form open to retry with the same photo and fields. Closing the form before preparation finishes can lose these unsaved details.
 
+## Read the dashboard and sales summaries
+
+The inventory screen shows all active products, including sold-out products, the number of units available and their selling value in euros. Each product contributes its available quantity multiplied by its current unit price. Archived stock is excluded. Searching, filtering and sorting leave these totals unchanged.
+
+Open **Sales today / Ventes du jour**. Choose **Day / Jour**, **Week / Semaine** or **Month / Mois**. The arrows move between calendar periods. The summary counts confirmed sales, units sold and revenue at the price recorded on each sale. A sale of five units counts as one sale. Reversals cancel the original sale in its original period. Stock corrections, bulk removals and deliveries do not count as sales. Archiving a product keeps its historical sales in the report.
+
+All staff see the same reporting boundaries in Paris time, with weeks starting on Monday. When offline, the figures reflect the last confirmed inventory.
+
+## Organize the catalogue
+
+When adding a product, choose an existing **Category / Catégorie** or type a new one. Leave this field blank to keep the item uncategorized. A Manager or Admin can change or clear the category under **Edit product / Modifier le produit**. Category names are shared in both languages and included in encrypted backups.
+
+Use the category selector under search to show one group or **Uncategorized / Sans catégorie**. Choose **All categories / Catégories** to reset it. The second selector lists recently updated products first by default. Choose alphabetical order, stock or unit price in either direction. Search and category filters work together.
+
 ## Find a product and keep your changes
 
 Search by product name or any part of a unit or carton code. Searching for `Cafe` also finds `Café`. On **Add** or **Sell**, Enter opens an exact code or an unambiguous name. If several products match, select the correct size. An exact carton code selects cases for a delivery and shows a warning during a sale. For an unknown code, choose **Use as code / Utiliser comme code** explicitly.
