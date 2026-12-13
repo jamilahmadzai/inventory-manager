@@ -4,7 +4,7 @@ A bilingual inventory app built for a small shop and warehouse in France. The te
 
 Scan a barcode or QR code, upload a product photo, or search by name. Add an entire delivery at once, then record sales as items leave the shop. Each sale updates the shared balance and keeps the original selling price in euros.
 
-The dashboard shows active products, available units and their current selling value. Open today’s sales to review daily, weekly or monthly totals in Paris time. Filter products by category and sort by recent changes, name, stock or price.
+Search products, filter by category and sort by recent changes, name, stock or price. Admins can open **Profile & settings → Settings → Sales and stock** to review daily, weekly or monthly sales in Paris time, available units and their current selling value.
 
 - **Staff** can add products, receive stock and record sales.
 - **Managers** can also edit product names, categories and barcodes, archive or restore products, correct quantities, change prices and reverse mistakes.

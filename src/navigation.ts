@@ -6,7 +6,7 @@ import { reverseLabel } from './History.tsx'
 
 export type Screen =
   | { page: 'home' }
-  | { page: 'team'; backup?: boolean }
+  | { page: 'team' }
   | { page: 'amend'; item: Product; bulk?: BulkMode }
   | { page: 'reverse'; item: Product; event: Movement }
   | { page: 'details'; item: Product; updated?: boolean; reversed?: boolean }

@@ -2,12 +2,13 @@ import { limits } from './limits.ts'
 import { PasswordField } from './PasswordField.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Install, type useInstall } from './Install.tsx'
-import { Backup, type BackupState } from './Backup.tsx'
-import { Check, KeyRound, LogOut, Settings, UserRound, UserRoundPlus } from 'lucide-react'
+import { Backup } from './Backup.tsx'
+import { Dashboard } from './Dashboard.tsx'
+import { Check, KeyRound, LogOut, Settings, TrendingUp, UserRound, UserRoundPlus } from 'lucide-react'
 import { api, signOut, sync, type Snapshot } from './store.ts'
-import { errorCode, type Member, type Role } from './inventory.ts'
+import { errorCode, type Member, type Product, type Role } from './inventory.ts'
 import { Feedback, Skeleton } from './Feedback.tsx'
-import type { Text } from './shared.tsx'
+import type { Text, UI } from './shared.tsx'
 
 export function roleLabel(role: Role, t: Text) {
   return {
@@ -24,25 +25,23 @@ function fields(e: FormEvent<HTMLFormElement>) {
 
 export function Team({
   installation,
-  backups,
-  startBackup,
+  items,
+  lang,
   offline,
   user,
   t,
   shop,
   refresh,
-}: {
-  backups: BackupState
-  startBackup: boolean
+}: UI & {
+  items?: Product[]
   offline: boolean
   installation: ReturnType<typeof useInstall>
   user: Member
-  t: Text
   shop: string
   refresh: (data: Snapshot) => void
 }) {
   const [members, setMembers] = useState<Account[]>()
-  const [panel, setPanel] = useState<'team' | 'settings'>(startBackup ? 'settings' : 'team')
+  const [panel, setPanel] = useState<'team' | 'settings'>('team')
   const [message, setMessage] = useState<{ at: string; code: string }>()
   const [busy, setBusy] = useState(false)
   const admin = user.role === 'admin'
@@ -261,7 +260,19 @@ export function Team({
         <div id="admin-settings" hidden={admin && panel !== 'settings'}>
           {admin && (
             <>
-              <Backup t={t} backups={backups} startOpen={startBackup} />
+              <details className="reports">
+                <summary>
+                  <TrendingUp size={20} aria-hidden="true" />
+                  {t('Ventes et stock', 'Sales and stock')}
+                </summary>
+                {panel === 'settings' &&
+                  (items ? (
+                    <Dashboard t={t} lang={lang} items={items} />
+                  ) : (
+                    !offline && <Skeleton t={t} />
+                  ))}
+              </details>
+              <Backup t={t} />
               <details>
                 <summary>
                   <Settings size={20} />

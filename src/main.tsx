@@ -20,7 +20,6 @@ import { Identify } from './Identify.tsx'
 import { Reference } from './Reference.tsx'
 import { loadHistory, Reverse } from './History.tsx'
 import { Entry } from './Entry.tsx'
-import { useBackupStatus } from './Backup.tsx'
 import { Home, initialFilters } from './Home.tsx'
 import { ProductDetails } from './ProductDetails.tsx'
 import { useInventorySync } from './useInventorySync.ts'
@@ -43,12 +42,14 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   const installation = useInstall()
   const { user, shop, items, lastSync, issue, refreshing, retry, refresh, latest } =
     useInventorySync(initialUser)
-  const backups = useBackupStatus(user.role === 'admin')
   const [lang, setLang] = useState<Language>(readLanguage)
   const t: Text = (fr, en) => (lang === 'fr' ? fr : en)
   const ui = { lang, t }
   const switchLanguage = () => setLang(lang === 'fr' ? 'en' : 'fr')
   const ready = !!lastSync
+  const syncTime = lastSync?.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB', {
+    timeStyle: 'medium',
+  })
   const [screen, setScreen] = useState<Screen>({ page: 'home' })
   const [filters, setFilters] = useState(initialFilters)
   const [notice, setNotice] = useState<{ id: string; received: boolean }>()
@@ -259,6 +260,9 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             user={user}
             t={t}
             profile={() => go({ page: 'team' })}
+            syncTime={issue ? undefined : syncTime}
+            refresh={retry}
+            refreshing={refreshing}
             switchLanguage={switchLanguage}
           />
         ) : (
@@ -287,36 +291,29 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           </button>
         </div>
       )}
-      {(issue || (ready && screen.page === 'home')) && (
-        <div className={issue ? 'sync-error error' : 'sync-line'}>
+      {issue && (
+        <div className="sync-error error">
           <div>
-            {issue && (
-              <span role="alert">
-                {issue === 'offline'
-                  ? t('Hors connexion.', 'Offline.')
-                  : t(
-                      'Mode hors connexion. Serveur indisponible.',
-                      'Offline mode. Server unavailable.',
-                    )}{' '}
-                {ready
-                  ? t('Modifications suspendues.', 'Changes paused.')
-                  : t('Inventaire non chargé.', 'Inventory could not be loaded.')}
-              </span>
-            )}
-            {lastSync && (
+            <span role="alert">
+              {issue === 'offline'
+                ? t('Hors connexion.', 'Offline.')
+                : t(
+                    'Mode hors connexion. Serveur indisponible.',
+                    'Offline mode. Server unavailable.',
+                  )}{' '}
+              {ready
+                ? t('Modifications suspendues.', 'Changes paused.')
+                : t('Inventaire non chargé.', 'Inventory could not be loaded.')}
+            </span>
+            {syncTime && (
               <small>
-                {t('Dernière synchro', 'Last sync')} ·{' '}
-                {lastSync.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB', { timeStyle: 'medium' })}
+                {t('Dernière synchro', 'Last sync')} · {syncTime}
               </small>
             )}
           </div>
           <button className="link" onClick={retry} disabled={refreshing}>
             <RefreshCw size={16} aria-hidden="true" />
-            {refreshing
-              ? t('Actualisation…', 'Refreshing…')
-              : issue
-                ? t('Réessayer', 'Retry')
-                : t('Actualiser', 'Refresh')}
+            {refreshing ? t('Actualisation…', 'Refreshing…') : t('Réessayer', 'Retry')}
           </button>
         </div>
       )}
@@ -328,7 +325,6 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             filters={filters}
             setFilters={setFilters}
             notice={noted && !failed ? { item: noted, received: !!notice?.received } : undefined}
-            backups={user.role === 'admin' && !issue ? backups : undefined}
             go={go}
             disabled={failed || saving}
           />
@@ -420,8 +416,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         ))}
       {screen.page === 'team' && (
         <Team
-          backups={backups}
-          startBackup={!!screen.backup}
+          items={ready ? items : undefined}
+          lang={lang}
           offline={!!issue}
           installation={installation}
           user={user}

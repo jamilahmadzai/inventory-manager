@@ -39,6 +39,8 @@ test('failed first sync has a retry, invalid refresh keeps the last stock, retry
   await page.unroute('**/api/inventory')
   await button(page, 'Retry').click()
   await expect(page.locator('.product b')).toHaveText('10')
+  await expect(page.getByText(/Last sync/)).toBeHidden()
+  await button(page, 'Account menu').click()
   await expect(page.getByText(/Last sync/)).toBeVisible()
   await page.route('**/api/inventory', (route) => route.fulfill({ json: { updates: [null] } }))
   await button(page, 'Refresh').click()
@@ -238,6 +240,7 @@ test('an expired response from a previous session cannot sign the next account o
     { times: 1 },
   )
   const started = page.waitForRequest('**/api/inventory')
+  await button(page, 'Account menu').click()
   await button(page, 'Refresh').click()
   await started
   await button(page, 'Account menu').click()
@@ -249,9 +252,10 @@ test('an expired response from a previous session cannot sign the next account o
   const expired = page.waitForResponse((r) => r.status() === 401)
   release()
   await expired
-  await button(page, 'Refresh').click()
-  await expect(button(page, 'Refresh')).toBeEnabled()
   await button(page, 'Account menu').click()
+  await button(page, 'Refresh').click()
+  await button(page, 'Account menu').click()
+  await expect(button(page, 'Refresh')).toBeEnabled()
   await expect(page.getByText('second', { exact: true })).toBeVisible()
 })
 

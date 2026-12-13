@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Languages, LogOut, Settings, UserRound } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  Languages,
+  LogOut,
+  RefreshCw,
+  Settings,
+  UserRound,
+} from 'lucide-react'
 import type { Member } from './inventory.ts'
 import type { Text } from './shared.tsx'
 import { signOut } from './store.ts'
@@ -9,11 +17,17 @@ export function AccountMenu({
   user,
   t,
   profile,
+  syncTime,
+  refresh,
+  refreshing,
   switchLanguage,
 }: {
   user: Member
   t: Text
   profile: () => void
+  syncTime?: string
+  refresh: () => void
+  refreshing: boolean
   switchLanguage: () => void
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -108,6 +122,25 @@ export function AccountMenu({
             {t('English', 'Français')}
           </span>
         </button>
+        {syncTime && (
+          <button
+            disabled={busy || refreshing}
+            onClick={() => {
+              dismiss()
+              refresh()
+            }}
+            aria-label={t('Actualiser', 'Refresh')}
+            aria-describedby="last-sync"
+          >
+            <RefreshCw size={19} aria-hidden="true" />
+            <span>
+              {refreshing ? t('Actualisation…', 'Refreshing…') : t('Actualiser', 'Refresh')}
+              <small id="last-sync">
+                {t('Dernière synchro', 'Last sync')} · {syncTime}
+              </small>
+            </span>
+          </button>
+        )}
         <button className="sign-out" onClick={logout} disabled={busy}>
           <LogOut size={19} />
           {t('Déconnexion', 'Sign out')}

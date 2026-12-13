@@ -99,7 +99,7 @@ With 10 units in stock, have two people open a sale for one unit each in separat
 
 ## If the connection drops
 
-**Last sync / Dernière synchro** shows when this device last confirmed the inventory. Tap **Refresh / Actualiser** to check immediately. The app normally checks about every four seconds while visible. If a check fails, it keeps the last confirmed counts on screen and pauses changes. If no stock has loaded yet, the app shows an error instead of an empty warehouse. Use **Retry / Réessayer** or wait for automatic checks. These slow down to at most 30 seconds apart after repeated errors. Returning to the app or reconnecting also triggers a check.
+Open the account menu to see **Last sync / Dernière synchro** and tap **Refresh / Actualiser** to check immediately. Connection warnings and the retry button appear directly on the inventory screen. The app normally checks about every four seconds while visible. If a check fails, it keeps the last confirmed counts on screen and pauses changes. If no stock has loaded yet, the app shows an error instead of an empty warehouse. Use **Retry / Réessayer** or wait for automatic checks. These slow down to at most 30 seconds apart after repeated errors. Returning to the app or reconnecting also triggers a check.
 
 An open form keeps its entries during a connection interruption. Review any changed stock or price before confirming again. Opening the app from scratch needs a connection.
 
@@ -110,13 +110,13 @@ An open form keeps its entries during a connection interruption. Review any chan
 - If browser storage is blocked, enable site data and tap **Check storage / Vérifier**. If it is full, free up space without clearing this site’s data. A stock change requires a saved request ID. The app keeps the form open if it cannot store that ID.
 - If an app screen cannot load, reconnect and choose **Reload app / Recharger l’application**. Check any pending request and the product history before entering another sale.
 
-## Read the dashboard and sales summaries
+## Review sales and stock as Admin
 
-The inventory screen shows all active products, including sold-out products, the number of units available and their selling value in euros. Each product contributes its available quantity multiplied by its current unit price. Archived stock is excluded. Searching, filtering and sorting leave these totals unchanged.
+In the account menu, open **Profile & settings / Profil et réglages → Settings / Réglages → Sales and stock / Ventes et stock**. Only Admins see this report. **Current stock / Stock actuel** shows the number of active products, including sold-out products, available units and their selling value in euros. Each product contributes its available quantity multiplied by its current unit price. Archived stock is excluded. Searching, filtering and sorting leave these totals unchanged.
 
-Open **Sales today / Ventes du jour**. Choose **Day / Jour**, **Week / Semaine** or **Month / Mois**. The arrows move between calendar periods. The summary counts confirmed sales, units sold and revenue at the price recorded on each sale. A sale of five units counts as one sale. Reversals cancel the original sale in its original period. Stock corrections, bulk removals and deliveries do not count as sales. Archiving a product keeps its historical sales in the report.
+Choose **Day / Jour**, **Week / Semaine** or **Month / Mois**. The arrows move between calendar periods. The summary counts confirmed sales, units sold and revenue at the price recorded on each sale. A sale of five units counts as one sale. Reversals cancel the original sale in its original period. Stock corrections, bulk removals and deliveries do not count as sales. Archiving a product keeps its historical sales in the report.
 
-All staff see the same reporting boundaries in Paris time, with weeks starting on Monday. When offline, the figures reflect the last confirmed inventory.
+Reports use Paris time and weeks start on Monday. The stock figures always reflect the last confirmed inventory, even when viewing sales from a previous period.
 
 ## Organize the catalogue
 
@@ -149,7 +149,7 @@ Choose **Archive product / Archiver le produit** and confirm to remove a product
 
 **Admin only.** This is a manual daily task. Wait for staff to finish saving changes and resolve any pending requests.
 
-1. Open **Profile & settings / Profil et réglages**, choose **Settings / Réglages** and select **Encrypted backup / Sauvegarde chiffrée**. The server checks whether the most recent verified snapshot is at least 24 hours old. When the inventory has products, the Admin can also tap **Daily backup due / Sauvegarde du jour à faire** on the inventory screen. If the check fails, choose **Check backup status / Vérifier les sauvegardes**, then **Refresh status / Actualiser**.
+1. Open **Profile & settings / Profil et réglages**, choose **Settings / Réglages** and select **Encrypted backup / Sauvegarde chiffrée**. The server checks whether the most recent verified snapshot is at least 24 hours old. The reminder **Daily backup due / Sauvegarde du jour à faire** appears under the backup heading in Settings. If **Check backup status / Vérifier les sauvegardes** appears, open the backup section and tap **Refresh status / Actualiser**.
 2. Enter a unique backup passphrase twice, at least 16 characters. Keep it in a safe place separate from the backup. A lost passphrase cannot be reset. It stays in the browser during encryption. Keep the Admin sign-in password separate.
 3. Optionally select your previous file to reuse matching photos. This needs the same passphrase. Leave it empty for a fresh download or to change the passphrase.
 4. Choose **Create backup / Créer la sauvegarde**, then **Download backup / Télécharger le fichier**. Check the number of products, movements and photos, then keep the dated `.imbackup` file in a private location under the owner's control separate from the app and phone. During a real pilot, use the device's file picker to save to the agreed location. No automatic transfer or scheduled job runs.

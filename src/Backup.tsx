@@ -13,7 +13,7 @@ type Status = {
   due: boolean
 }
 
-export function useBackupStatus(admin: boolean) {
+function useBackupStatus() {
   const [status, setStatus] = useState<Status>()
   const [unavailable, setUnavailable] = useState(false)
   const generation = useRef(0)
@@ -29,7 +29,7 @@ export function useBackupStatus(admin: boolean) {
     setUnavailable(false)
   }, [])
   const refresh = useCallback(async () => {
-    if (!admin || document.hidden) return
+    if (document.hidden) return
     const id = ++generation.current
     try {
       const data = await api<Status>('backup')
@@ -37,9 +37,8 @@ export function useBackupStatus(admin: boolean) {
     } catch {
       if (id === generation.current) setUnavailable(true)
     }
-  }, [admin, update])
+  }, [update])
   useEffect(() => {
-    if (!admin) return
     void refresh()
     const timer = window.setInterval(refresh, 15 * 60 * 1000)
     window.addEventListener('online', refresh)
@@ -50,10 +49,9 @@ export function useBackupStatus(admin: boolean) {
       window.removeEventListener('online', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [admin, refresh])
+  }, [refresh])
   return { status, unavailable, refresh, update }
 }
-export type BackupState = ReturnType<typeof useBackupStatus>
 
 async function readFile(file: File, phrase: string) {
   if (file.size > maxBytes) throw Error('limit')
@@ -70,18 +68,9 @@ async function photo(id: string) {
   return new Uint8Array(await response.arrayBuffer())
 }
 
-export function Backup({
-  t,
-  backups,
-  startOpen,
-}: {
-  t: Text
-  backups: BackupState
-  startOpen: boolean
-}) {
-  const { status, unavailable, refresh, update } = backups
+export function Backup({ t }: { t: Text }) {
+  const { status, unavailable, refresh, update } = useBackupStatus()
   const mounted = useRef(true)
-  const panel = useRef<HTMLDetailsElement>(null)
   const [progress, setProgress] = useState<{ done: number; total: number }>()
   const [busy, setBusy] = useState(false)
   const [verify, setVerify] = useState(false)
@@ -98,14 +87,10 @@ export function Backup({
   const [checked, setChecked] = useState<string>()
   useEffect(() => {
     mounted.current = true
-    if (startOpen && panel.current) {
-      panel.current.open = true
-      panel.current.querySelector('summary')?.focus()
-    }
     return () => {
       mounted.current = false
     }
-  }, [startOpen])
+  }, [])
   useEffect(
     () => () => {
       if (file) URL.revokeObjectURL(file.url)
@@ -182,12 +167,18 @@ export function Backup({
       timeZone: 'Europe/Paris',
     })
   return (
-    <details className="backup" ref={panel} data-dirty={file || busy ? true : undefined}>
+    <details className="backup" data-dirty={file || busy ? true : undefined}>
       <summary>
         <ShieldCheck size={20} />
         <span>
           <span>{t('Sauvegarde chiffrée', 'Encrypted backup')}</span>
-          {due && <small>{t('Sauvegarde du jour à faire', 'Daily backup due')}</small>}
+          {unavailable ? (
+            <small>{t('Vérifier les sauvegardes', 'Check backup status')}</small>
+          ) : status?.pending ? (
+            <small>{t('Export non vérifié', 'Unverified export')}</small>
+          ) : (
+            due && <small>{t('Sauvegarde du jour à faire', 'Daily backup due')}</small>
+          )}
         </span>
       </summary>
       {unavailable && (

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, TrendingUp } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { money, type Product } from './inventory.ts'
 import { parisDay, periodStart, summarize, type Period } from './reports.ts'
 import type { UI } from './shared.tsx'
@@ -8,7 +8,6 @@ export function Dashboard({ items, t, lang }: UI & { items: Product[] }) {
   const { stock, salesFor } = useMemo(() => summarize(items), [items])
   const [period, setPeriod] = useState<Period>('day')
   const [offset, setOffset] = useState(0)
-  const [open, setOpen] = useState(false)
   const [today, setToday] = useState(() => parisDay(Date.now()))
   useEffect(() => {
     const update = () => setToday(parisDay(Date.now()))
@@ -31,37 +30,8 @@ export function Dashboard({ items, t, lang }: UI & { items: Product[] }) {
   const range =
     period === 'week' ? dates.formatRange(start, periodStart(start, 'day', 6)) : dates.format(start)
   return (
-    <section className="dashboard" aria-label={t('Tableau de bord', 'Dashboard')}>
-      <dl className="metrics">
-        <div>
-          <dt>{t('Produits', 'Products')}</dt>
-          <dd>{stock.products.toLocaleString(locale)}</dd>
-        </div>
-        <div>
-          <dt>{t('Unités', 'Units')}</dt>
-          <dd>{stock.units.toLocaleString(locale)}</dd>
-        </div>
-        <div>
-          <dt>{t('Valeur de vente', 'Selling value')}</dt>
-          <dd>{money(stock.cents, lang)}</dd>
-        </div>
-      </dl>
-      <button
-        className="sales-toggle"
-        aria-expanded={open}
-        aria-controls="sales"
-        onClick={() => {
-          setOpen(!open)
-          setPeriod('day')
-          setOffset(0)
-        }}
-      >
-        <TrendingUp size={19} aria-hidden="true" />
-        {open ? t('Bilan des ventes', 'Sales summary') : t('Ventes du jour', 'Sales today')}
-        {!open && <strong>{money(totals.cents, lang)}</strong>}
-        <ChevronDown size={18} aria-hidden="true" />
-      </button>
-      <div id="sales" hidden={!open}>
+    <section className="dashboard" aria-label={t('Ventes et stock', 'Sales and stock')}>
+      <div id="sales">
         <div className="segments">
           {(['day', 'week', 'month'] as const).map((value) => (
             <button
@@ -110,6 +80,21 @@ export function Dashboard({ items, t, lang }: UI & { items: Product[] }) {
           {t('Heure de Paris · Hors ventes annulées', 'Paris time · Reversed sales excluded')}
         </small>
       </div>
+      <h3>{t('Stock actuel', 'Current stock')}</h3>
+      <dl className="metrics">
+        <div>
+          <dt>{t('Produits', 'Products')}</dt>
+          <dd>{stock.products.toLocaleString(locale)}</dd>
+        </div>
+        <div>
+          <dt>{t('Unités', 'Units')}</dt>
+          <dd>{stock.units.toLocaleString(locale)}</dd>
+        </div>
+        <div>
+          <dt>{t('Valeur de vente', 'Selling value')}</dt>
+          <dd>{money(stock.cents, lang)}</dd>
+        </div>
+      </dl>
     </section>
   )
 }

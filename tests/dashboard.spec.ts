@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, post, switchHomeToEnglish } from './local.ts'
+import { test, expect, post, switchHomeToEnglish, openAccount, user } from './local.ts'
 
 test('add and edit a category, filter and sort while dashboard totals stay global', async ({
   page,
@@ -9,7 +9,16 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
   await switchHomeToEnglish(page)
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const stock = page.locator('.dashboard > .metrics dd')
-  await expect(stock).toHaveText(['0', '0', '€0.00'])
+  const report = async (totals: string[]) => {
+    await expect(page.locator('.dashboard, .backup')).toHaveCount(0)
+    await expect(page.getByText(/Last sync/)).toBeHidden()
+    await openAccount(page)
+    await click('Settings')
+    await page.getByText('Sales and stock', { exact: true }).click()
+    await expect(stock).toHaveText(totals)
+    await click('Back')
+  }
+  await report(['0', '0', '€0.00'])
   await click('Add')
   await click('New product')
   await page.getByLabel('Product name').fill('Tea')
@@ -17,7 +26,7 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
   await page.getByLabel('Units received').fill('10')
   await page.getByLabel('Unit price (€)').fill('2,50')
   await click('Add 10 units')
-  await expect(stock).toHaveText(['1', '10', '€25.00'])
+  await report(['1', '10', '€25.00'])
   for (const create of [
     { name: 'Apple', cents: 110 },
     { name: 'Coffee', cents: 450, category: 'Hot drinks' },
@@ -32,7 +41,7 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
   }
   await page.reload()
   const names = page.locator('.product strong')
-  await expect(stock).toHaveText(['3', '17', '€39.50'])
+  await report(['3', '17', '€39.50'])
   const sort = page.getByLabel('Sort by')
   for (const [value, expected] of [
     ['az', ['Apple', 'Coffee', 'Tea']],
@@ -53,7 +62,7 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
   await expect(names).toHaveText(['Coffee', 'Tea'])
   await page.getByLabel('Search').fill('tea')
   await expect(names).toHaveText(['Tea'])
-  await expect(stock).toHaveText(['3', '17', '€39.50'])
+  await report(['3', '17', '€39.50'])
   await names.click()
   await click('Edit product')
   await expect(page.getByLabel('Category')).toHaveValue('Hot drinks')
@@ -98,9 +107,16 @@ test('French sales report, prior periods, current price, archived sales and reve
   const stock = page.locator('.dashboard > .metrics dd')
   const totals = page.locator('#sales dd')
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const openReport = async () => {
+    await expect(page.locator('.dashboard, .backup')).toHaveCount(0)
+    await click('Menu du compte')
+    await click('Profil et réglages')
+    await click('Réglages')
+    await page.getByText('Ventes et stock', { exact: true }).click()
+  }
+  await openReport()
   await expect(stock).toHaveText(['1', '6', '24,00 €'])
-  await expect(page.locator('.sales-toggle')).toContainText('7,00 €')
-  await page.locator('.sales-toggle').click()
+  await expect(totals).toHaveText(['1', '2', '7,00 €'])
   for (const period of ['Jour', 'Semaine', 'Mois']) {
     await click(period)
     await expect(totals).toHaveText(['1', '2', '7,00 €'])
@@ -110,7 +126,7 @@ test('French sales report, prior periods, current price, archived sales and reve
     await expect(page.getByRole('button', { name: 'Période suivante' })).toBeDisabled()
   }
   await click('Semaine')
-  await page.screenshot({
+  await page.locator('.reports').screenshot({
     path: '.cache/' + info.project.name + '-sales-fr.png',
     animations: 'disabled',
   })
@@ -131,6 +147,39 @@ test('French sales report, prior periods, current price, archived sales and reve
     reason: 'Mistake',
   })
   await page.reload()
+  await openReport()
   await expect(stock).toHaveText(['1', '8', '32,00 €'])
-  await expect(page.locator('.sales-toggle')).toContainText('0,00 €')
+  await expect(totals).toHaveText(['0', '0', '0,00 €'])
+})
+
+test('staff and managers keep product access without admin reports in their settings', async ({
+  page,
+  baseURL,
+  browser,
+}) => {
+  await post(page.request, baseURL!, 'stock', {
+    mode: 'receive',
+    key: randomUUID(),
+    quantity: 2,
+    target: { create: { name: 'Tea', cents: 200 } },
+  })
+  for (const role of ['staff', 'manager']) {
+    const account = user(role)
+    expect(
+      (await post(page.request, baseURL!, 'team', { action: 'add', ...account, role })).status(),
+    ).toBe(200)
+    const member = await browser.newPage({ baseURL })
+    try {
+      expect((await post(member.request, baseURL!, 'login', account)).status()).toBe(200)
+      await member.goto('/')
+      await switchHomeToEnglish(member)
+      await expect(member.locator('.product b')).toHaveText('2')
+      await expect(member.locator('.dashboard, .backup')).toHaveCount(0)
+      await openAccount(member)
+      await expect(member.getByText('Change my password')).toBeVisible()
+      await expect(member.locator('.reports,.dashboard,.backup')).toHaveCount(0)
+    } finally {
+      await member.close()
+    }
+  }
 })

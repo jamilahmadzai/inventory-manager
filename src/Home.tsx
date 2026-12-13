@@ -1,9 +1,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, Check, Search } from 'lucide-react'
 import type { Mode, Product } from './inventory.ts'
 import type { UI } from './shared.tsx'
-import type { BackupState } from './Backup.tsx'
 import type { Navigate } from './navigation.ts'
-import { Dashboard } from './Dashboard.tsx'
 import { Catalogue } from './Catalogue.tsx'
 import { StockActions } from './StockActions.tsx'
 
@@ -15,7 +13,6 @@ export function Home({
   filters,
   setFilters,
   notice,
-  backups,
   go,
   disabled,
   ...ui
@@ -24,7 +21,6 @@ export function Home({
   filters: Filters
   setFilters: (next: Filters) => void
   notice?: { item: Product; received: boolean }
-  backups?: BackupState
   go: Navigate
   disabled: boolean
 }) {
@@ -56,19 +52,6 @@ export function Home({
           )}
         </>
       )}
-      {!showingArchive && <Dashboard items={items} {...ui} />}
-      {backups &&
-        !showingArchive &&
-        items.length > 0 &&
-        (backups.unavailable || backups.status?.pending || backups.status?.due) && (
-          <button className="link backup-reminder" onClick={() => go({ page: 'team', backup: true })}>
-            {backups.unavailable
-              ? t('Vérifier les sauvegardes', 'Check backup status')
-              : backups.status?.pending
-                ? t('Export non vérifié', 'Unverified export')
-                : t('Sauvegarde du jour à faire', 'Daily backup due')}
-          </button>
-        )}
       {items.length ? (
         <>
           {!!archiveCount && (
