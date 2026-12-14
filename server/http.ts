@@ -19,3 +19,22 @@ export function readCookie(cookies: string | null | undefined, name: string) {
       ?.slice(name.length + 1) ?? ''
   )
 }
+
+// Only content-hashed, non-user data can be cached across sessions.
+export function readerAsset(path: string) {
+  return /^\/assets\/(?:eng\.traineddata-[\w-]+\.gz|tesseract-core(?:-fallback)?-[\w-]+\.wasm)$/.test(
+    path,
+  )
+}
+
+export function assetHeaders(path: string) {
+  if (readerAsset(path)) return { ...headers, 'Cache-Control': 'public, max-age=31536000, immutable' }
+  if (/^\/assets\/labelReader-[\w-]+\.js$/.test(path)) {
+    return {
+      ...headers,
+      'Content-Security-Policy':
+        headers['Content-Security-Policy'] + "; script-src 'self' 'wasm-unsafe-eval'",
+    }
+  }
+  return headers
+}

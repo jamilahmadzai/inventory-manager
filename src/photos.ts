@@ -1,5 +1,4 @@
-import { gridSide, signatureLength } from './limits.ts'
-import type { Product } from './inventory.ts'
+import { gridSide } from './limits.ts'
 
 export type Input = { code?: string; photo?: string; signature?: number[] }
 
@@ -131,55 +130,6 @@ function signature(image: HTMLCanvasElement): number[] {
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(image, 0, 0, gridSide, gridSide)
   return Array.from(ctx.getImageData(0, 0, gridSide, gridSide).data).filter((_, i) => i % 4 !== 3)
-}
-
-// Normalized cross-correlation makes brightness changes less important than label layout.
-function normalizedGrid(rgb: number[]) {
-  if (rgb.length !== signatureLength) return null
-  const channels = [0, 0, 0]
-  rgb.forEach((value, i) => {
-    channels[i % 3] += value / (gridSide * gridSide)
-  })
-  // A solid colour can have a large RGB spread without containing a visible label.
-  const variation = rgb.reduce((sum, n, i) => sum + (n - channels[i % 3]) ** 2, 0)
-  if (variation < 8 ** 2 * rgb.length) return null
-  const mean = rgb.reduce((s, n) => s + n, 0) / rgb.length
-  const centered = rgb.map((n) => n - mean)
-  const length = Math.hypot(...centered)
-  // Compare label colours separately so a similar outline alone has less influence.
-  const colour = rgb.map((value, i) => {
-    const j = i - (i % 3)
-    return value - (rgb[j] + rgb[j + 1] + rgb[j + 2]) / 3
-  })
-  const colourLength = Math.hypot(...colour)
-  if (colourLength < 5 * Math.sqrt(rgb.length)) return centered.map((n) => n / length)
-  const combined = centered.map((n, i) => n / length + (0.25 * colour[i]) / colourLength)
-  const norm = Math.hypot(...combined)
-  return combined.map((n) => n / norm)
-}
-
-function rotateGrid(grid: number[]) {
-  return grid.map((_, i) => {
-    const x = Math.floor(i / 3) % gridSide
-    const y = Math.floor(i / (gridSide * 3))
-    return grid[((gridSide - 1 - x) * gridSide + y) * 3 + (i % 3)]
-  })
-}
-
-export function candidates(items: Product[], query: number[]) {
-  const view = normalizedGrid(query)
-  if (!view) return []
-  const views = [view]
-  while (views.length < 4) views.push(rotateGrid(views[views.length - 1]))
-  return items
-    .flatMap((p) => {
-      const ref = p.signature && normalizedGrid(p.signature)
-      if (!ref) return []
-      const score = Math.max(...views.map((v) => ref.reduce((sum, n, i) => sum + n * v[i], 0)))
-      return score >= 0.72 ? [{ p, score }] : []
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
 }
 
 export function captureFrame(video: HTMLVideoElement): Promise<Blob> {

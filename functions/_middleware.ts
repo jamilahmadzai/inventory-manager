@@ -1,4 +1,11 @@
-import { headers, maxRequestBytes, readCookie, sessionSeconds } from '../server/http.ts'
+import {
+  assetHeaders,
+  readerAsset,
+  headers,
+  maxRequestBytes,
+  readCookie,
+  sessionSeconds,
+} from '../server/http.ts'
 import { Pool } from 'pg'
 import { api, failure } from '../server/api.ts'
 import { transaction } from '../server/transaction.ts'
@@ -87,10 +94,13 @@ export async function onRequest({ request, env, next }: Context) {
   const isApi = path.startsWith('/api/')
   if (
     !isApi &&
-    (post || !/^\/(?:assets\/[\w-]+\.(?:js|css)|[\w-]+\.(?:png|svg|webmanifest))?$/.test(path))
+    (post ||
+      (!readerAsset(path) &&
+        path !== '/reader-notices.txt' &&
+        !/^\/(?:assets\/[\w-]+\.(?:js|css)|[\w-]+\.(?:png|svg|webmanifest))?$/.test(path)))
   )
     return json({}, 404)
-  const entry = path === '/' || /^\/assets\/index-[\w-]+\.(?:css|js)$/.test(path)
+  const entry = readerAsset(path) || path === '/' || /^\/assets\/index-[\w-]+\.(?:css|js)$/.test(path)
   if (!signed && !post && path === '/api/session') return json({ setup: false })
   if (!signed && !entry && !(post && path === '/api/login')) return json({ error: 'login' }, 401)
   let db: Pool | undefined
@@ -103,7 +113,7 @@ export async function onRequest({ request, env, next }: Context) {
       }
       const file = await next()
       const response = new Response(file.body, file)
-      for (const [k, v] of Object.entries(headers)) response.headers.set(k, v)
+      for (const [k, v] of Object.entries(assetHeaders(path))) response.headers.set(k, v)
       return response
     }
     const body = post ? await payload(request) : undefined

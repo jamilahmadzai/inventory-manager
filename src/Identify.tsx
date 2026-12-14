@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { limits } from './limits.ts'
 import { Search, Plus } from 'lucide-react'
 import {
@@ -10,7 +10,9 @@ import {
   type Mode,
   type Product,
 } from './inventory.ts'
-import { candidates, type Input } from './photos.ts'
+import type { Input } from './photos.ts'
+import { candidates, strongMatch, withLabel } from './matching.ts'
+import { useLabel } from './useLabel.ts'
 import { Capture } from './Capture.tsx'
 import { ProductRow, type UI, type Selection } from './shared.tsx'
 
@@ -35,7 +37,7 @@ export function Identify({
   const [error, setError] = useState<'archived' | 'shared' | 'carton' | 'unknown' | 'empty'>()
   const [query, setQuery] = useState(initialQuery ?? '')
   const sell = mode === 'sell'
-  const active = items.filter((p) => !p.archived)
+  const active = useMemo(() => items.filter((p) => !p.archived), [items])
   const text = query.trim()
   function identify(input: Input, live = false) {
     setError(undefined)
@@ -72,7 +74,17 @@ export function Identify({
     } else if (!sell && !active.length) select({ input })
     else setPending(input)
   }
-  const matches = !text && !dismissed && pending?.signature ? candidates(active, pending.signature) : []
+  const photo = !text && !dismissed ? pending : undefined
+  const visual = useMemo(
+    () => (photo?.signature ? candidates(active, photo.signature) : []),
+    [active, photo],
+  )
+  const similar = visual.length > 1 && visual[0].score - visual[1].score < 0.06
+  const { reading, label } = useLabel(
+    active.length && (!visual.length || visual[0].score < 0.9 || similar) ? photo : undefined,
+  )
+  const matches = withLabel(active, visual, label)
+  const weak = matches.findIndex((m) => !m.label && m.score < strongMatch)
   const results = text
     ? searchProducts(active, text)
     : pending?.signature
@@ -135,7 +147,7 @@ export function Identify({
           <strong>
             {dismissed
               ? t('Photo conservée pour le nouveau produit.', 'Photo kept for the new product.')
-              : matches.length > 1 && matches[0].score - matches[1].score < 0.06
+              : similar
                 ? t(
                     'Emballages similaires. Vérifiez le format sur l’étiquette.',
                     'Similar packaging. Check the size on the label.',
@@ -195,14 +207,14 @@ export function Identify({
           {t('Nouveau produit', 'New product')}
         </button>
       )}
-      {pending && !dismissed && !query.trim() && (
+      {photo && (results.length ? weak !== 0 : !reading) && (
         <h3>
           {results.length
             ? t('Correspondances possibles', 'Possible matches')
             : t('Aucune suggestion', 'No suggestions')}
         </h3>
       )}
-      {pending && !dismissed && !query.trim() && !results.length && (
+      {photo && !reading && !results.length && (
         <p>
           {!active.some((item) => item.signature)
             ? t(
@@ -216,16 +228,22 @@ export function Identify({
         </p>
       )}
       {results.map((item, index) => (
-        <ProductRow
-          key={item.id}
-          item={item}
-          similarity={matches[index]?.score}
-          t={t}
-          lang={lang}
-          disabled={busy || (sell && !item.count)}
-          choose={() => choose(item)}
-        />
+        <Fragment key={item.id}>
+          {index === weak && (
+            <h3>{t('À vérifier sur l’étiquette', 'Less certain · Check the label')}</h3>
+          )}
+          <ProductRow
+            item={item}
+            similarity={matches[index]?.score}
+            labelMatch={matches[index]?.label}
+            t={t}
+            lang={lang}
+            disabled={busy || (sell && !item.count)}
+            choose={() => choose(item)}
+          />
+        </Fragment>
       ))}
+      {reading && <p role="status">{t('Lecture de l’étiquette…', 'Reading label…')}</p>}
       {pending && !dismissed && (
         <button
           className="link"

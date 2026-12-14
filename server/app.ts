@@ -1,4 +1,11 @@
-import { headers, maxRequestBytes, readCookie, sessionSeconds } from './http.ts'
+import {
+  assetHeaders,
+  readerAsset,
+  headers,
+  maxRequestBytes,
+  readCookie,
+  sessionSeconds,
+} from './http.ts'
 import { createServer, type IncomingMessage } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
@@ -11,6 +18,9 @@ import { api, failure } from './api.ts'
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
+  '.gz': 'application/gzip',
+  '.wasm': 'application/wasm',
+  '.txt': 'text/plain',
   '.js': 'text/javascript',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
@@ -57,12 +67,21 @@ export async function server(db: Pool, port = 0, recovered = false) {
       const url = new URL(req.url!, origin)
       const path = url.pathname === '/' ? '/index.html' : url.pathname
       if (!path.startsWith('/api/')) {
-        if (post || !/^\/(?:assets\/)?[\w-]+\.(?:html|css|js|png|svg|webmanifest)$/.test(path))
+        if (
+          post ||
+          (!readerAsset(path) &&
+            path !== '/reader-notices.txt' &&
+            !/^\/(?:assets\/)?[\w-]+\.(?:html|css|js|png|svg|webmanifest)$/.test(path))
+        )
           return json({}, 404)
-        if (!publicPaths.has(path) && !(await transaction(db, (c) => session(c, token))))
+        if (
+          !readerAsset(path) &&
+          !publicPaths.has(path) &&
+          !(await transaction(db, (c) => session(c, token)))
+        )
           return json({ error: 'login' }, 401)
         const file = await readFile('dist' + path)
-        res.writeHead(200, { 'Content-Type': types[extname(path)] })
+        res.writeHead(200, { ...assetHeaders(path), 'Content-Type': types[extname(path)] })
         return res.end(file)
       }
       const body = post ? await payload(req) : undefined
@@ -88,7 +107,7 @@ export async function server(db: Pool, port = 0, recovered = false) {
             (result.cookie ? sessionSeconds : 0),
         )
       if (result.image) {
-        res.writeHead(200, { 'Content-Type': 'image/jpeg' })
+        res.writeHead(200, { ...assetHeaders(path), 'Content-Type': 'image/jpeg' })
         return res.end(result.image)
       }
       json(result.data, result.status)

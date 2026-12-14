@@ -28,11 +28,13 @@ export function ProductRow({
   choose,
   disabled = false,
   similarity,
+  labelMatch,
 }: UI & {
   item: Product
   choose: () => void
   disabled?: boolean
   similarity?: number
+  labelMatch?: boolean
 }) {
   // Keep the pack size at the end visible even when the middle of a long name is clipped.
   const tail =
@@ -57,10 +59,14 @@ export function ProductRow({
           {item.category && item.category + ' · '}
           {money(item.cents, lang)} {t('l’unité', 'per item')}
         </small>
-        {similarity !== undefined && (
-          <small className="similarity">
-            {t('Ressemblance', 'Visual similarity')} · {Math.round(similarity * 100)}%
-          </small>
+        {labelMatch ? (
+          <small className="similarity">{t('Nom lu sur l’étiquette', 'Name on label')}</small>
+        ) : (
+          similarity !== undefined && (
+            <small className="similarity">
+              {t('Ressemblance', 'Visual similarity')} · {Math.round(similarity * 100)}%
+            </small>
+          )
         )}
       </span>
       {item.count ? (

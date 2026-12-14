@@ -25,12 +25,14 @@
     "db:stop": "node --experimental-strip-types server/db.ts stop"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
     "@zxing/browser": "0.2.1",
     "@zxing/library": "0.23.0",
     "lucide-react": "1.91.0",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tesseract-wasm": "0.11.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

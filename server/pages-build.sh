@@ -21,7 +21,7 @@ worker = re.sub(r'from"(crypto|dns|events|net|path|stream|string_decoder|tls|uti
 Path('.cache/pages-build/worker.mjs').write_text(worker)
 root = Path('dist')
 required = {'index.html','inventory.svg','crate.svg','manifest.webmanifest','inventory-180.png',
-            'inventory-192.png','inventory-512.png','inventory-maskable.png'}
+            'inventory-192.png','inventory-512.png','inventory-maskable.png','reader-notices.txt'}
 assets = {}
 for path in root.rglob('*'):
     if path.is_symlink():
@@ -29,7 +29,10 @@ for path in root.rglob('*'):
     if not path.is_file():
         continue
     name = path.relative_to(root).as_posix()
-    if name not in required and not re.fullmatch(r'assets/(?:(?:index|main|esm)-[\w-]+\.js|index-[\w-]+\.css)', name):
+    # Vite also emits the library's unused default worker. Only ship our label reader.
+    if re.fullmatch(r'assets/tesseract-worker-[\w-]+\.js', name):
+        continue
+    if name not in required and not re.fullmatch(r'assets/(?:eng\.traineddata-[\w-]+\.gz|tesseract-core(?:-fallback)?-[\w-]+\.wasm|(?:index|main|esm|labelReader)-[\w-]+\.js|index-[\w-]+\.css)', name):
         raise SystemExit('Unexpected release file. Review public and dist before packaging.')
     assets[name] = path.read_bytes()
 if not required <= assets.keys() or not all(assets.values()):
