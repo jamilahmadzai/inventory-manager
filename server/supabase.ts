@@ -5,12 +5,12 @@ import { InventoryError } from '../src/inventory.ts'
 export function supabase(origin: string, key: string) {
   if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(origin) || !key?.startsWith('sb_secret_'))
     throw new InventoryError('offline')
-  async function send(path: string, method: string, data?: object) {
+  async function send(path: string, method: string, data?: object, timeout = 6000) {
     const file = Buffer.isBuffer(data)
     const result = await fetch(origin + path, {
       method,
       redirect: 'manual',
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(timeout),
       headers: {
         apikey: key,
         'Content-Type': file ? 'image/jpeg' : 'application/json',
@@ -51,6 +51,12 @@ export function supabase(origin: string, key: string) {
       const data = Buffer.from(await result.arrayBuffer())
       if (createHash('sha256').update(data).digest('hex') !== digest) throw new InventoryError('offline')
       return data
+    },
+    async archive(name: string) {
+      if (!/^\d{4}-\d{2}-\d{2}-[a-f0-9]{64}\.imbackup$/.test(name)) throw new InventoryError('invalid')
+      return (
+        await send('/storage/v1/object/authenticated/pamir-backups/' + name, 'GET', undefined, 90000)
+      ).body
     },
   }
 }

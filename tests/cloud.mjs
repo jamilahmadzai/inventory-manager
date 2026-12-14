@@ -11,6 +11,7 @@ import { seal, unseal } from '../src/archive.ts'
 import { transaction } from '../server/transaction.ts'
 import { currentInventory, onRequest } from '../functions/_middleware.ts'
 import { supabase } from '../server/supabase.ts'
+import { checkDaily } from './daily.mjs'
 
 const origin = 'https://inventory.example'
 const env = { APP_ORIGIN: origin }
@@ -250,6 +251,7 @@ try {
   } finally {
     await copy.end()
   }
+  await checkDaily({ db, connect, ask, admin, token, raw, host })
   assert.equal((await ask('inventory', token)).data.items[0].count, 10)
   await ask('team', admin, {
     action: 'active',

@@ -1062,6 +1062,9 @@ input[aria-invalid=true]:not([hidden], [type=radio]) {
     position: static;
   }
 }
+.backup a.link {
+  color: var(--green);
+}
 .backup a {
   display: flex;
   align-items: center;

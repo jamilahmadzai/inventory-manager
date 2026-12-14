@@ -400,3 +400,54 @@ test('admin reminder, verification of the latest file and retry after a failed s
   await expect(page.locator('.backup')).toHaveCount(0)
   await expect(page.locator('.product b')).toHaveText('12')
 })
+
+test('automatic copies have dated downloads and a clear failure warning in both languages', async ({
+  page,
+}) => {
+  const copies = Array.from({ length: 7 }, (_, i) => {
+    const day = '2026-12-0' + (7 - i)
+    return { day, created_at: day + 'T21:00:00Z' }
+  })
+  let problem = false
+  await page.route('**/api/backup', (route) =>
+    route.fulfill({
+      json: {
+        last: { created_at: copies[0].created_at, verified_at: copies[0].created_at },
+        pending: null,
+        due: false,
+        daily: { problem, copies },
+      },
+    }),
+  )
+  await page.route('**/api/backup/2026-12-07', (route) =>
+    route.fulfill({
+      headers: { 'Content-Disposition': 'attachment; filename="pamir-inventory-2026-12-07.imbackup"' },
+      contentType: 'application/octet-stream',
+      body: 'synthetic',
+    }),
+  )
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  await panel(page)
+  await expect(page.getByText('Automatic · 7 / 7')).toBeVisible()
+  await expect(page.getByText('Daily backup due')).toHaveCount(0)
+  await page.getByText('Download a backup').click()
+  const links = page.locator('.backup a')
+  await expect(links).toHaveCount(7)
+  const event = page.waitForEvent('download')
+  await links.first().click()
+  expect((await event).suggestedFilename()).toBe('pamir-inventory-2026-12-07.imbackup')
+  await expect(page.getByText('Manual copy')).toBeVisible()
+  await click(page, 'Passer en français')
+  await expect(page.getByText('Automatique · 7 / 7')).toBeVisible()
+  await expect(links.last()).toContainText('22:00')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await screenshot(page.locator('.backup'), 'automatic-fr')
+  await click(page, 'Switch to English')
+  problem = true
+  await panel(page)
+  await expect(page.getByText('Check automatic backup')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('manual copy')
+  await click(page, 'Passer en français')
+  await expect(page.getByRole('alert')).toContainText('copie manuelle')
+})

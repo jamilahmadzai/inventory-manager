@@ -46,6 +46,7 @@ for (const pattern of [
 assert(assets.includes('mobilenet-v3-small-bbbb4c51.tflite'))
 assert(assets.some((file) => file.startsWith('vision_wasm_internal-') && file.endsWith('.wasm')))
 await check('/reader-notices.txt', 401)
+await check('/api/backup/2026-03-29', 401)
 for (const file of assets) {
   if (file.startsWith('tesseract-worker-')) continue
   const path = '/assets/' + file

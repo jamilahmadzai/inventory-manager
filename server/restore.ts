@@ -4,7 +4,7 @@ import { unseal, type Manifest } from '../src/archive.ts'
 import { codeKey, normalized } from '../src/inventory.ts'
 import { password, passwordHash } from './auth.ts'
 import { migrate, pool, transaction } from './database.ts'
-import { catalog } from './backup.ts'
+import { catalog } from './catalog.ts'
 import { storedDetails } from './products.ts'
 
 function check(ok: unknown): asserts ok {

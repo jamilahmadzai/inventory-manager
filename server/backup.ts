@@ -2,26 +2,7 @@ import { z } from 'zod'
 import type { PoolClient } from 'pg'
 import { hash } from './auth.ts'
 import { InventoryError } from '../src/inventory.ts'
-import type { Catalog } from '../src/archive.ts'
-
-// Called under the same advisory lock as stock and team mutations.
-// Explicit columns exclude password hashes, sessions and uncommitted requests.
-export async function catalog(c: PoolClient): Promise<Catalog> {
-  await c.query("SET LOCAL TIME ZONE 'UTC'")
-  const shop = (await c.query('SELECT name,revision FROM shop')).rows[0]
-  const members = (await c.query('SELECT id,name,role,active FROM members ORDER BY id')).rows
-  const products = (
-    await c.query(`SELECT id,details,count,cents,
-    coalesce(photo_digest,encode(sha256(photo),'hex')) AS digest,coalesce(photo_bytes,octet_length(photo),0) AS size
-    FROM products ORDER BY id`)
-  ).rows
-  const movements = (
-    await c.query(`SELECT request_id,fingerprint,product_id,member_id,
-    recorded::text,kind,delta,balance,cents,old_price,reason,reverses,total_cents
-    FROM movements ORDER BY seq`)
-  ).rows
-  return { shop, members, products, movements }
-}
+import { catalog } from './catalog.ts'
 
 const command = z.union([
   z.strictObject({ action: z.literal('create') }),
@@ -50,7 +31,7 @@ export async function backup(c: PoolClient, body: unknown) {
   // The due date is based on the verified snapshot's age, never the phone clock
   // or the last time someone rechecked an old file.
   const { rows } = await c.query(`
-    SELECT v.created_at, v.verified_at,
+    SELECT v.created_at, v.verified_at, to_regclass('pamir_backup.status') IS NOT NULL AS installed,
       v.created_at IS NULL OR v.created_at <= now() - interval '24 hours' AS due,
       (SELECT max(created_at) FROM backup_exports
        WHERE verified_at IS NULL AND (v.created_at IS NULL OR created_at > v.created_at)) AS pending
@@ -58,6 +39,9 @@ export async function backup(c: PoolClient, body: unknown) {
       SELECT created_at,verified_at FROM backup_exports
       WHERE verified_at IS NOT NULL ORDER BY created_at DESC LIMIT 1
     ) v ON true`)
-  const { created_at, verified_at, due, pending } = rows[0]
-  return { last: created_at ? { created_at, verified_at } : null, due, pending }
+  const { created_at, verified_at, due, pending, installed } = rows[0]
+  const daily = installed
+    ? (await c.query('SELECT problem,copies FROM pamir_backup.status')).rows[0]
+    : undefined
+  return { last: created_at ? { created_at, verified_at } : null, due, pending, daily }
 }

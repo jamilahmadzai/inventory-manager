@@ -1,5 +1,8 @@
 -- For an empty, dedicated Supabase project. Run in the same transaction as the migrations.
-GRANT inventory_member TO CURRENT_USER;
+-- Resolve the role explicitly for hosted Postgres builds that intercept GRANT.
+DO $$ BEGIN
+  EXECUTE format('GRANT inventory_member TO %I', current_user);
+END $$;
 CREATE TABLE login_attempts (
   bucket text PRIMARY KEY,
   attempts integer NOT NULL DEFAULT 1,

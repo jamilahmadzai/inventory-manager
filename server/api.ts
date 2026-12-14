@@ -52,6 +52,16 @@ export async function api(
     requireAdmin(user)
     return { data: await backup(c, body) }
   }
+  if (cloud && !post && path.startsWith('/api/backup/')) {
+    requireAdmin(user)
+    const day = z.iso.date().parse(path.slice('/api/backup/'.length))
+    const { rows } = await c.query(
+      'SELECT name FROM pamir_backup.files WHERE day=$1 AND stored AND verified_at IS NOT NULL',
+      [day],
+    )
+    if (!rows.length) return { status: 404, data: {} }
+    return { archive: { day, name: rows[0].name as string } }
+  }
   if (path === '/api/team') return { data: await team(c, user, body, cloud) }
   if (path === '/api/password' && post) {
     await changePassword(c, user, body, token, cloud)

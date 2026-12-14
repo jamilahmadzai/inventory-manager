@@ -149,6 +149,15 @@ export async function onRequest({ request, env, next }: Context) {
         compact: request.headers.get('X-Inventory-View') === 'compact',
       }),
     )
+    if (result.archive)
+      return new Response(await cloud.archive(result.archive.name), {
+        headers: {
+          ...headers,
+          'Content-Type': 'application/octet-stream',
+          'Content-Disposition':
+            'attachment; filename="pamir-inventory-' + result.archive.day + '.imbackup"',
+        },
+      })
     if (result.image)
       return new Response(new Uint8Array(result.image), {
         headers: { ...headers, 'Content-Type': 'image/jpeg' },

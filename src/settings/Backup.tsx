@@ -10,6 +10,7 @@ type Status = {
   last: { created_at: string; verified_at: string } | null
   pending: string | null
   due: boolean
+  daily?: { problem: boolean; copies: { day: string; created_at: string }[] }
 }
 
 function useBackupStatus() {
@@ -158,7 +159,7 @@ export function Backup({ t }: { t: Text }) {
     }
   }
   const last = status?.last
-  const due = status?.due
+  const daily = status?.daily
   const date = (at: string) =>
     new Date(at).toLocaleString(t('fr-FR', 'en-GB'), {
       dateStyle: 'medium',
@@ -173,10 +174,16 @@ export function Backup({ t }: { t: Text }) {
           <span>{t('Sauvegarde chiffrée', 'Encrypted backup')}</span>
           {unavailable ? (
             <small>{t('Vérifier les sauvegardes', 'Check backup status')}</small>
+          ) : daily?.problem ? (
+            <small>{t('Vérifier la sauvegarde automatique', 'Check automatic backup')}</small>
           ) : status?.pending ? (
             <small>{t('Export non vérifié', 'Unverified export')}</small>
+          ) : daily ? (
+            <small>
+              {t('Automatique', 'Automatic')} · {daily.copies.length} / 7
+            </small>
           ) : (
-            due && <small>{t('Sauvegarde du jour à faire', 'Daily backup due')}</small>
+            status?.due && <small>{t('Sauvegarde du jour à faire', 'Daily backup due')}</small>
           )}
         </span>
       </summary>
@@ -193,10 +200,51 @@ export function Backup({ t }: { t: Text }) {
           {t('Dernière sauvegarde vérifiée', 'Latest verified backup')} · {date(last.created_at)} · Paris
         </small>
       )}
+      {daily && !unavailable && (
+        <>
+          <p>
+            {t(
+              'Chaque soir à 22 h (Paris). Seules les 7 dernières sauvegardes automatiques vérifiées sont conservées.',
+              'Every night at 22:00 Paris time. The last 7 verified automatic backups are kept.',
+            )}
+          </p>
+          {daily.problem && (
+            <Feedback>
+              {t(
+                'Sauvegarde ou nettoyage à vérifier. Créez une copie manuelle par précaution.',
+                'Check the backup or cleanup job. Save a manual copy as a precaution.',
+              )}
+            </Feedback>
+          )}
+          {daily.copies.length > 0 && (
+            <details>
+              <summary>{t('Télécharger une sauvegarde', 'Download a backup')}</summary>
+              <small>
+                {t(
+                  'La phrase secrète de ces fichiers est dans le coffre Supabase du propriétaire.',
+                  'These files use the recovery passphrase in the owner’s Supabase Vault.',
+                )}
+              </small>
+              {daily.copies.map((copy) => (
+                <a
+                  className="link"
+                  key={copy.day}
+                  href={'/api/backup/' + copy.day}
+                  download={'pamir-inventory-' + copy.day + '.imbackup'}
+                >
+                  <Download size={18} />
+                  {date(copy.created_at)} · Paris
+                </a>
+              ))}
+            </details>
+          )}
+          <h3>{t('Copie manuelle', 'Manual copy')}</h3>
+        </>
+      )}
       <p>
         {t(
-          'Chaque jour, conservez le fichier avec les stocks, l’historique et les photos dans un espace privé séparé. Les changements ultérieurs seront perdus en cas de restauration.',
-          'Save stock, history and photos to separate private storage daily. Restoring loses changes made after the backup.',
+          'Conservez une copie des stocks, de l’historique et des photos dans un espace privé séparé. Toute modification ultérieure sera perdue en cas de restauration.',
+          'Keep a copy of stock, history and photos in separate private storage. Restoring loses changes made after the backup.',
         )}
       </p>
       {!file && !busy && status?.pending && (
