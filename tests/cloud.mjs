@@ -120,9 +120,13 @@ try {
   const admin = (await ask('login', '', { name: 'admin', password: pass })).cookie
   assert.deepEqual((await ask('inventory', admin)).data.items, [])
   const staff = { name: 'staff', password: randomUUID() }
-  const team = (await ask('team', admin, { ...staff, action: 'add', role: 'staff' })).data
+  const addStaff = { ...staff, action: 'add', role: 'staff' }
+  assert.equal((await ask('team', '', addStaff)).status, 401)
+  await assert.rejects(ask('login', '', staff), /login/)
+  const team = (await ask('team', admin, addStaff)).data
   const firstLogin = (await ask('login', '', staff)).cookie
   assert.equal((await ask('inventory', firstLogin)).data.user.role, 'staff')
+  await assert.rejects(ask('team', firstLogin, { ...addStaff, name: 'other' }), /forbidden/)
   await ask('logout', firstLogin, {})
   const token = (await ask('login', '', staff)).cookie
   const before = (await ask('inventory', token)).data
@@ -258,6 +262,7 @@ try {
     id: team.find((m) => m.role === 'staff').id,
     active: false,
   })
+  await assert.rejects(ask('login', '', staff), /login/)
   assert.equal((await latest()).status, 401)
   assert.equal((await ask('photo/' + item.id, token)).status, 401)
   assert.equal((await ask(history, token)).status, 401)

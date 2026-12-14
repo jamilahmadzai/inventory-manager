@@ -2,6 +2,8 @@
 
 A bilingual inventory app built for a small shop and warehouse in France. The team shares one stock count and can switch between French and English.
 
+**Team access only.** Anyone with the hosted app link can see the sign-in screen. Access to the inventory requires an active team account and its password. Only the Admin can [create accounts for staff and managers](docs/guide.md#set-up-the-team). Public registration and guest access are disabled.
+
 Scan a barcode or QR code, upload a product photo, or search by name. Add an entire delivery at once, then record sales as items leave the shop. Each sale updates the shared balance and keeps the original selling price in euros.
 
 Search products, filter by category and sort by recent changes, name, stock or price. Admins can open **Profile & settings → Settings → Sales and stock** to review daily, weekly or monthly sales in Paris time, available units and their current selling value.
@@ -28,7 +30,7 @@ npm run build
 npm start
 ```
 
-Open [Pamir Inventory](http://127.0.0.1:4217/) and create the first Admin account. The app starts its own local PostgreSQL database. Use sample products and keep this development server private.
+Open [the local app](http://127.0.0.1:4217/). On first use, create an Admin for the separate PostgreSQL database on your computer. This account works only in your local copy and gives no access to the hosted inventory. Use sample products and keep the development server private.
 
 ## Check changes
 
