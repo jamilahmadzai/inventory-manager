@@ -1,4 +1,12 @@
-import { test, expect, uploadPhoto, testImages, switchHomeToEnglish } from './local.ts'
+import {
+  click,
+  screenshot,
+  test,
+  expect,
+  uploadPhoto,
+  testImages,
+  switchHomeToEnglish,
+} from './local.ts'
 import type { Page } from '@playwright/test'
 test.beforeEach(async ({ page }) => testImages(page))
 
@@ -43,25 +51,24 @@ async function picture(page: Page, src: string, variation: string) {
   return { name: 'probe.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(encoded, 'base64') }
 }
 
-test('photo ranking across five variations plus unknown and blank frames', async ({ page }, info) => {
+test('photo ranking across five variations plus unknown and blank frames', async ({ page }) => {
   test.setTimeout(60_000)
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const products = ['Huile 500 ml', 'Huile 1 L', 'Tomates']
   const files = ['olive', 'litre', 'tomato']
   await page.goto('/')
   for (const [index, name] of products.entries()) {
-    await click('Ajouter')
+    await click(page, 'Ajouter')
     await uploadPhoto(page, files[index])
     if (index) {
       await expect(page.locator('.review')).toBeVisible()
-      await click('Nouveau produit')
+      await click(page, 'Nouveau produit')
     }
     await page.getByLabel('Nom du produit').fill(name)
     await page.getByLabel('Quantité reçue').fill('12')
     await page.getByLabel('Prix unitaire (€)').fill('3,50')
-    await click('Ajouter 12 unités')
+    await click(page, 'Ajouter 12 unités')
   }
-  await click('Vendre')
+  await click(page, 'Vendre')
   const runs: { product: string; variation: string; ms: number; rank: number; count: number }[] = []
   for (const [index, file] of [...files, 'unknown', 'blank'].entries()) {
     for (const variation of index < files.length
@@ -88,40 +95,36 @@ test('photo ranking across five variations plus unknown and blank frames', async
         rank: results.indexOf(products[index]) + 1,
         count: results.length,
       })
-      await click(results.length ? 'Aucun de ces produits' : 'Effacer la photo')
+      await click(page, results.length ? 'Aucun de ces produits' : 'Effacer la photo')
       await expect(page.locator('.review')).toHaveCount(0)
     }
   }
   const known = runs.slice(0, 15)
-  console.log(info.project.name, JSON.stringify(runs), {
+  console.log(test.info().project.name, JSON.stringify(runs), {
     first: known.filter((x) => x.rank === 1).length,
     found: known.filter((x) => x.rank > 0).length,
     medianMs: known.map((x) => x.ms).sort((a, b) => a - b)[7],
   })
-  await click('Retour')
+  await click(page, 'Retour')
   await expect(page.locator('.product b')).toHaveText(['12', '12', '12'])
   expect(known.filter((x) => x.rank === 0 || x.rank > 3 || x.count > 3)).toEqual([])
   expect(runs.slice(15).map((x) => x.count)).toEqual([0, 0])
 })
 
-test('link a rotated unit code, replace the reference and sell after a reload', async ({
-  page,
-}, info) => {
-  const click = (name: string | RegExp) =>
-    page.getByRole('button', { name, exact: typeof name === 'string' }).click()
+test('link a rotated unit code, replace the reference and sell after a reload', async ({ page }) => {
   const file = page.locator('input[type=file]').last()
   await page.goto('/')
-  await click('Ajouter')
+  await click(page, 'Ajouter')
   await uploadPhoto(page)
   await page.getByLabel('Nom du produit').fill('Oliva 500 ml')
   await page.getByLabel('Prix unitaire (€)').fill('6,50')
   await page.getByLabel('Quantité reçue').fill('9')
-  await click('Ajouter 9 unités')
-  await click(/Oliva 500 ml/)
+  await click(page, 'Ajouter 9 unités')
+  await click(page, /Oliva 500 ml/)
   const old = await page.locator('.hero img').getAttribute('src')
   await page.locator('.manage-product summary').click()
-  await click('Modifier le produit')
-  await click('Switch to English')
+  await click(page, 'Modifier le produit')
+  await click(page, 'Switch to English')
   await file.setInputFiles(await picture(page, '/samples/bottle.png', 'rotate'))
   await expect(page.getByLabel('Individual code')).toHaveValue('0200000000011')
   const large = await picture(page, '/samples/olive.svg', 'large')
@@ -130,8 +133,8 @@ test('link a rotated unit code, replace the reference and sell after a reload', 
   large.buffer = Buffer.concat([large.buffer.subarray(0, 2), header, marker, large.buffer.subarray(2)])
   await file.setInputFiles(large)
   await expect(page.getByText('New photo')).toBeVisible()
-  await page.screenshot({ path: '.cache/' + info.project.name + '-reference.png', fullPage: true })
-  await click('Save changes')
+  await screenshot(page, 'reference', { fullPage: true })
+  await click(page, 'Save changes')
   await expect(page.getByRole('status')).toContainText('Product updated')
   await expect(page.locator('.movement')).toHaveCount(1)
   await expect(page.getByText('€6.50 · 9 in stock')).toBeVisible()
@@ -147,23 +150,21 @@ test('link a rotated unit code, replace the reference and sell after a reload', 
       .evaluate((img: HTMLImageElement) => Math.max(img.naturalWidth, img.naturalHeight)),
   ).toBe(640)
   await page.reload()
-  await click('Sell')
+  await click(page, 'Sell')
   await file.setInputFiles('tests/samples/bottle.png')
   await expect(page.locator('.balance b')).toHaveText('8')
-  await click('Back')
-  await click('Sell')
+  await click(page, 'Back')
+  await click(page, 'Sell')
   await file.setInputFiles(await picture(page, '/samples/olive.svg', 'dim'))
   await expect(page.getByText('Possible matches')).toBeVisible()
-  await click(/Oliva/)
-  await click(/Sell 1 unit/)
-  await click(/Oliva/)
+  await click(page, /Oliva/)
+  await click(page, /Sell 1 unit/)
+  await click(page, /Oliva/)
   await expect(page.locator('.movement b')).toHaveText(['8', '9'])
   expect(await page.locator('.hero img').getAttribute('src')).toEqual(updated)
 })
 
 test('blocking a shared QR persists and prevents a stale sale', async ({ page, context }) => {
-  const click = (p: Page, name: string | RegExp) =>
-    p.getByRole('button', { name, exact: typeof name === 'string' }).click()
   const upload = (p: Page) => p.locator('input[type=file]').last().setInputFiles('tests/samples/tea.png')
   await page.goto('/')
   await click(page, 'Ajouter')
@@ -205,32 +206,30 @@ test('blocking a shared QR persists and prevents a stale sale', async ({ page, c
 test('a code-only item needs a reference, then an unreadable file and cancellation leave stock untouched', async ({
   page,
 }) => {
-  const click = (name: string | RegExp) =>
-    page.getByRole('button', { name, exact: typeof name === 'string' }).click()
   const file = page.locator('input[type=file]').last()
   await page.goto('/')
-  await click('Ajouter')
+  await click(page, 'Ajouter')
   await file.setInputFiles('tests/samples/tea.png')
   await page.getByLabel('Nom du produit').fill('Green tea')
   await page.getByLabel('Prix unitaire (€)').fill('3')
   await page.getByLabel('Quantité reçue').fill('8')
-  await click('Ajouter 8 unités')
-  await click('Vendre')
+  await click(page, 'Ajouter 8 unités')
+  await click(page, 'Vendre')
   const photo = await picture(page, '/samples/tomato.svg', 'tilt')
   await file.setInputFiles(photo)
   await expect(page.getByText('Aucune suggestion')).toBeVisible()
-  await click('Retour')
-  await click(/Green tea/)
+  await click(page, 'Retour')
+  await click(page, /Green tea/)
   await page.locator('.manage-product summary').click()
-  await click('Modifier le produit')
+  await click(page, 'Modifier le produit')
   await file.setInputFiles('tests/samples/mini.png')
   await expect(page.getByRole('alert')).toContainText('Code différent')
   await file.setInputFiles(photo)
   await expect(page.getByText('Nouvelle photo')).toBeVisible()
-  await click('Enregistrer')
+  await click(page, 'Enregistrer')
   await expect(page.getByRole('status')).toBeVisible()
-  await click('Retour')
-  await click('Vendre')
+  await click(page, 'Retour')
+  await click(page, 'Vendre')
   await file.setInputFiles({
     name: 'invalid.jpg',
     mimeType: 'image/jpeg',
@@ -240,8 +239,8 @@ test('a code-only item needs a reference, then an unreadable file and cancellati
   await file.setInputFiles(await picture(page, '/samples/tomato.svg', 'dim'))
   await expect(page.getByText('Correspondances possibles')).toBeVisible()
   await expect(page.locator('.product strong')).toHaveText('Green tea')
-  await click('Aucun de ces produits')
-  await click('Retour')
+  await click(page, 'Aucun de ces produits')
+  await click(page, 'Retour')
   await expect(page.locator('.product b')).toHaveText('8')
 })
 
@@ -275,10 +274,9 @@ test('Take photo opens a live preview, releases it on cancel and saves a still w
   page,
 }) => {
   await page.goto('/')
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await switchHomeToEnglish(page)
   await expect(page.getByText(/trial|sample product/i)).toHaveCount(0)
-  await click('Add')
+  await click(page, 'Add')
   let choosers = 0
   page.on('filechooser', () => {
     choosers++
@@ -304,20 +302,20 @@ test('Take photo opens a live preview, releases it on cancel and saves a still w
   const released = () =>
     page.evaluate(() => !(window as Window & { testCamera?: MediaStream }).testCamera?.active)
   for (const action of ['Stop', 'Capture photo']) {
-    await click('Take photo')
+    await click(page, 'Take photo')
     await expect(page.locator('video')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Capture photo' })).toBeEnabled()
     expect(await released()).toBe(false)
-    await click(action)
+    await click(page, action)
     await expect.poll(released).toBe(true)
   }
   expect(choosers).toBe(0)
   await page.getByLabel('Product name').fill('Soap')
   await page.getByLabel('Units received').fill('4')
   await page.getByLabel('Unit price (€)').fill('2.50')
-  await click('Add 4 units')
+  await click(page, 'Add 4 units')
   await expect(page.locator('.product b')).toHaveText('4')
-  await click('Sell')
-  await click('Choose photo')
+  await click(page, 'Sell')
+  await click(page, 'Choose photo')
   await expect.poll(() => choosers).toBe(1)
 })

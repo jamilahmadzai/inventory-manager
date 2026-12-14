@@ -1,25 +1,12 @@
-import { limits } from '../src/limits.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { z } from 'zod'
 import { unseal, type Manifest } from '../src/archive.ts'
 import { codeKey, normalized } from '../src/inventory.ts'
 import { password, passwordHash } from './auth.ts'
 import { migrate, pool, transaction } from './database.ts'
 import { catalog } from './backup.ts'
-import { code, carton, category, grid, labelName } from './stock.ts'
+import { storedDetails } from './products.ts'
 
-const detail = z.strictObject({
-  name: z.string().min(1).max(limits.productName),
-  code: code.optional(),
-  category: category.optional(),
-  carton: carton.optional(),
-  signature: grid.optional(),
-  labelName: labelName.optional(),
-  referenceVersion: z.int().nonnegative().optional(),
-  archived: z.boolean().optional(),
-  sharedCodes: z.array(code).optional(),
-})
 function check(ok: unknown): asserts ok {
   if (!ok) throw Error('Inconsistent backup')
 }
@@ -47,7 +34,7 @@ function validate(data: Manifest) {
   const names = new Set<string>(),
     codes = new Set<string>()
   for (const p of data.products) {
-    const d = detail.parse(p.details)
+    const d = storedDetails.parse(p.details)
     check(!names.has(normalized(d.name)))
     names.add(normalized(d.name))
     for (const value of [d.code, d.carton?.code, ...(d.sharedCodes ?? [])]) {

@@ -8,14 +8,13 @@ import {
   tone,
   overlap,
   palette,
-  shortlist,
-  type Match,
-} from './matching.ts'
+} from './colour.ts'
+import { shortlist, type Match } from './matching.ts'
 import { ImageEmbedder } from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
 import { focusedImage, locate, photoFrame } from './focus.ts'
-import type { Product } from './inventory.ts'
+import type { Product } from '../inventory.ts'
 
 let loading: Promise<ImageEmbedder> | undefined
 function model() {

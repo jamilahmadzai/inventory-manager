@@ -1,13 +1,46 @@
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
-import { test as base, expect, type APIRequestContext } from '@playwright/test'
+import type { Product } from '../src/inventory.ts'
+import { test as base, expect, type APIRequestContext, type Page, type Locator } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { pool, migrate } from '../server/database.ts'
 import { server } from '../server/app.ts'
 
 export { expect }
-export const click = (p: Page, name: string | RegExp) =>
-  p.getByRole('button', { name, exact: typeof name === 'string' }).click()
+export const button = (p: Page, name: string | RegExp) =>
+  p.getByRole('button', { name, exact: typeof name === 'string' })
+export const click = (p: Page, name: string | RegExp) => button(p, name).click()
+
+export async function screenshot(
+  target: Page | Locator,
+  name: string,
+  options: { fullPage?: boolean } = {},
+) {
+  await target.screenshot({
+    path: base.info().outputPath(name + '.png'),
+    animations: 'disabled',
+    ...options,
+  })
+}
+
+export async function inventory(page: Page): Promise<Product[]> {
+  const response = await page.request.get('/api/inventory')
+  expect(response.status()).toBe(200)
+  return (await response.json()).items
+}
+
+export function uploadCode(page: Page, file: string) {
+  return page
+    .locator('input[type=file]')
+    .last()
+    .setInputFiles('tests/samples/' + file + '.png')
+}
+
+export const receipt = (name: string) => ({
+  mode: 'receive',
+  key: randomUUID(),
+  target: { create: { name, cents: 650 } },
+  quantity: 120,
+})
 
 export const user = (name: string) => ({ name, password: randomUUID() })
 export function post(client: APIRequestContext, url: string, path: string, data: object) {
@@ -16,10 +49,10 @@ export function post(client: APIRequestContext, url: string, path: string, data:
 
 // Every journey owns a fresh database and an ephemeral HTTP listener.
 // The preview database is never seeded or reset by a browser test.
-export const trial = base.extend({
+export const signedOut = base.extend({
   baseURL: async ({}, use) => {
     const main = pool()
-    const name = 'trial_test_' + randomUUID().replaceAll('-', '')
+    const name = 'inventory_test_' + randomUUID().replaceAll('-', '')
     await main.query('CREATE DATABASE ' + name)
     const db = pool(name)
     try {
@@ -37,7 +70,7 @@ export const trial = base.extend({
     }
   },
 })
-export const test = trial.extend({
+export const test = signedOut.extend({
   page: async ({ page, baseURL }, use) => {
     const setup = await post(page.request, baseURL!, 'setup', user('tester'))
     expect(setup.status()).toBe(200)

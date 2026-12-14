@@ -1,17 +1,6 @@
 import { Package } from 'lucide-react'
-import { money, type Language, type Product } from './inventory.ts'
-import type { Input } from './photos.ts'
-
-export type Text = (fr: string, en: string) => string
-export type UI = { t: Text; lang: Language }
-export type Selection = {
-  name?: string
-  quantity?: string
-  item?: Product
-  input?: Input
-  carton?: boolean
-  scannedCode?: string
-}
+import { money, type Product } from '../inventory.ts'
+import type { UI } from '../ui.tsx'
 
 export function Photo({ item, lazy }: { item: Product; lazy?: boolean }) {
   return item.photo ? (

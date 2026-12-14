@@ -1,6 +1,6 @@
-import { migrations } from './migrations.ts'
+import { migrations, readSql } from './migrations.ts'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Pool } from 'pg'
 import { transaction } from './transaction.ts'
@@ -61,7 +61,7 @@ export async function migrate(db: Pool) {
     )
     for (const name of migrations) {
       if (!(await c.query('SELECT 1 FROM migrations WHERE name=$1', [name])).rowCount) {
-        await c.query(readFileSync(resolve('server', name), 'utf8'))
+        await c.query(readSql(name))
         await c.query('INSERT INTO migrations(name) VALUES ($1)', [name])
       }
     }

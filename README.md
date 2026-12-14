@@ -10,6 +10,10 @@ Search products, filter by category and sort by recent changes, name, stock or p
 - **Managers** can also edit product names, categories and barcodes, archive or restore products, correct quantities, change prices and reverse mistakes.
 - **Admins** manage team access and create encrypted backups with product photos.
 
+## Project layout
+
+The app shell lives in [src](src). Its three folders cover [stock](src/stock), [photos and scanning](src/photos) and [settings](src/settings). The local server and [Cloudflare entry point](functions) use the same [API](server/api.ts) and [database scripts](server/sql).
+
 ## Private deployment
 
 The hosted build uses Cloudflare Pages Functions and Supabase Auth, PostgreSQL and private Storage. Follow the [deployment checklist](docs/deploy.md) before sharing the link. The local database stays on this computer.

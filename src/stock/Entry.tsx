@@ -1,15 +1,15 @@
-import { limits } from './limits.ts'
-import { useLabel } from './useLabel.ts'
-import { Capture } from './Capture.tsx'
+import { limits } from '../limits.ts'
+import { useLabel } from '../photos/useLabel.ts'
+import { Capture } from '../photos/Capture.tsx'
 import { CategoryField } from './Catalogue.tsx'
-import { Feedback } from './Feedback.tsx'
-import { useRef, useState, type FormEvent } from 'react'
+import { Feedback, type UI } from '../ui.tsx'
+import { useState, type FormEvent } from 'react'
 import { ArrowRight, Camera, Minus, Plus, Package } from 'lucide-react'
 import {
-  cleanCategory,
+  cleanText,
   findCode,
   isShared,
-  searchName,
+  findName,
   similarNames,
   type Product,
   errorCode,
@@ -18,8 +18,9 @@ import {
   whole,
   type Change,
   type Mode,
-} from './inventory.ts'
-import { ProductRow, type UI, type Selection } from './shared.tsx'
+} from '../inventory.ts'
+import { ProductRow } from './ProductRow.tsx'
+import type { Selection } from '../navigation.ts'
 
 export function Entry({
   t,
@@ -54,8 +55,7 @@ export function Entry({
   const [code, setCode] = useState(input?.code ?? '')
   const [byCase, setByCase] = useState(!!selection.carton)
   const [error, setError] = useState('')
-  const [previous, setPrevious] = useState(item)
-  const locked = useRef(false)
+  const [previousCents, setPreviousCents] = useState(item?.cents)
 
   const cents = item?.cents ?? unitPrice(price)
   const pack = item?.carton?.units
@@ -64,9 +64,9 @@ export function Entry({
   const quantity = (count ?? 0) * perCase
   const base = item?.count ?? 0
   const after = base + (sell ? -quantity : quantity)
-  const claimed =
-    !item && (findCode(items, code.trim()) ?? items.find((p) => searchName(p.name) === searchName(name)))
-  const blockedCode = !item && code.trim() && isShared(items, code.trim())
+  const unitCode = code.trim()
+  const claimed = item ? undefined : (findCode(items, unitCode) ?? findName(items, name))
+  const blockedCode = !item && !!unitCode && isShared(items, unitCode)
   const matches = item
     ? []
     : claimed
@@ -82,22 +82,70 @@ export function Entry({
     }
   }
   const validQuantity =
-    count && quantity > 0 && Number.isSafeInteger(quantity) && Number.isSafeInteger(after) && after >= 0
+    quantity > 0 && Number.isSafeInteger(quantity) && Number.isSafeInteger(after) && after >= 0
+  const total = cents && validQuantity ? cents * quantity : null
   const valid =
     !takingPhoto &&
     !reading &&
-    validQuantity &&
-    cents &&
-    Number.isSafeInteger(quantity * cents) &&
+    total !== null &&
+    Number.isSafeInteger(total) &&
     !blockedCode &&
     !claimed &&
-    (item || name.trim())
+    !!(item || name.trim())
   const photo = item?.photo ?? picture?.photo
   const units = quantity === 1 ? t('unité', 'unit') : t('unités', 'units')
+  function submitLabel() {
+    if (saving) return t('Enregistrement…', 'Saving…')
+    if (!valid) return t('Confirmer', 'Confirm')
+    const reconfirm = error === 'changed'
+    const amount = `${quantity} ${units}`
+    if (!sell) return (reconfirm ? t('Confirmer', 'Confirm') : t('Ajouter', 'Add')) + ' ' + amount
+    const action = reconfirm ? t('Confirmer la vente de', 'Confirm sale of') : t('Vendre', 'Sell')
+    return `${action} ${amount} · ${money(total, lang)}`
+  }
+  function saveError() {
+    if (error === 'changed') {
+      if (previousCents && item && previousCents !== item.cents) {
+        const from = money(previousCents, lang)
+        const to = money(item.cents, lang)
+        return t(
+          `Le prix est passé de ${from} à ${to}. Vérifiez le total puis confirmez à nouveau.`,
+          `Price changed from ${from} to ${to}. Review the total and confirm again.`,
+        )
+      }
+      return t(
+        `Stock modifié. Il reste ${base} en stock. Vérifiez puis confirmez à nouveau.`,
+        `Stock changed. ${base} now available. Review and confirm again.`,
+      )
+    }
+    if (error === 'reference')
+      return t(
+        'Référence modifiée. Identifiez à nouveau le produit.',
+        'The reference changed. Identify the product again.',
+      )
+    if (error === 'duplicate')
+      return t(
+        'Nom ou code déjà utilisé. Vérifiez le produit.',
+        'Name or code already in use. Check the product.',
+      )
+    if (error === 'storage')
+      return t(
+        'Stock inchangé. Autorisez le stockage du site ou libérez de l’espace, puis réessayez.',
+        'Stock unchanged. Allow site storage or free up space, then try again.',
+      )
+    if (error === 'offline')
+      return t(
+        'Enregistrement impossible. Vérifiez la connexion et le stockage du navigateur puis réessayez.',
+        'Could not prepare this change. Check your connection and browser storage, then retry.',
+      )
+    return t(
+      'Stock modifié ou saisie invalide. Revenez à l’inventaire et vérifiez.',
+      'Stock changed or input invalid. Return to inventory and check.',
+    )
+  }
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (locked.current || offline || saving || !valid || !cents || error === 'reference') return
-    locked.current = true
+    if (offline || saving || !valid || !cents || error === 'reference') return
     const target = item
       ? {
           id: item.id,
@@ -110,9 +158,9 @@ export function Entry({
             photo: picture?.photo,
             signature: picture?.signature,
             labelName,
-            code: code.trim() || undefined,
+            code: unitCode || undefined,
             name: name.trim(),
-            category: cleanCategory(category) || undefined,
+            category: cleanText(category) || undefined,
             cents,
           },
         }
@@ -122,11 +170,10 @@ export function Entry({
         mode,
         target,
         quantity,
-        cases: byCase ? count! : undefined,
+        cases: byCase && count ? count : undefined,
       })
     } catch (e) {
-      setPrevious(item)
-      locked.current = false
+      setPreviousCents(item?.cents)
       setError(errorCode(e))
     }
   }
@@ -226,7 +273,7 @@ export function Entry({
         {matches.length > 0 && (
           <section className="matches">
             <small>
-              {claimed && claimed.archived
+              {claimed?.archived
                 ? t(
                     'Produit archivé. Restaurez-le avant de continuer.',
                     'Archived product. Restore it before continuing.',
@@ -344,7 +391,7 @@ export function Entry({
               : t('Saisissez un nombre entier positif.', 'Enter a positive whole number.')}
           </p>
         )}
-        {!sell && valid && <small>Total · {money(cents! * quantity, lang)}</small>}
+        {!sell && valid && <small>Total · {money(total, lang)}</small>}
         {!claimed && (
           <div className="balance between" aria-live="polite" aria-atomic="true">
             <span>
@@ -359,74 +406,11 @@ export function Entry({
             </span>
           </div>
         )}
-        {error && !(error === 'changed' && qty && !validQuantity) && (
-          <Feedback>
-            {error === 'changed'
-              ? previous && item && previous.cents !== item.cents
-                ? t(
-                    'Le prix est passé de ' +
-                      money(previous.cents, lang) +
-                      ' à ' +
-                      money(item.cents, lang) +
-                      '. Vérifiez le total puis confirmez à nouveau.',
-                    'Price changed from ' +
-                      money(previous.cents, lang) +
-                      ' to ' +
-                      money(item.cents, lang) +
-                      '. Review the total and confirm again.',
-                  )
-                : t(
-                    'Stock modifié. Il reste ' + base + ' en stock. Vérifiez puis confirmez à nouveau.',
-                    'Stock changed. ' + base + ' now available. Review and confirm again.',
-                  )
-              : error === 'reference'
-                ? t(
-                    'Référence modifiée. Identifiez à nouveau le produit.',
-                    'The reference changed. Identify the product again.',
-                  )
-                : error === 'duplicate'
-                  ? t(
-                      'Nom ou code déjà utilisé. Vérifiez le produit.',
-                      'Name or code already in use. Check the product.',
-                    )
-                  : error === 'storage'
-                    ? t(
-                        'Stock inchangé. Autorisez le stockage du site ou libérez de l’espace, puis réessayez.',
-                        'Stock unchanged. Allow site storage or free up space, then try again.',
-                      )
-                    : error === 'offline'
-                      ? t(
-                          'Enregistrement impossible. Vérifiez la connexion et le stockage du navigateur puis réessayez.',
-                          'Could not prepare this change. Check your connection and browser storage, then retry.',
-                        )
-                      : t(
-                          'Stock modifié ou saisie invalide. Revenez à l’inventaire et vérifiez.',
-                          'Stock changed or input invalid. Return to inventory and check.',
-                        )}
-          </Feedback>
-        )}
+        {error && !(error === 'changed' && qty && !validQuantity) && <Feedback>{saveError()}</Feedback>}
       </fieldset>
       <footer>
         <button className="primary" disabled={!valid || offline || saving || error === 'reference'}>
-          {saving
-            ? t('Enregistrement…', 'Saving…')
-            : !valid
-              ? t('Confirmer', 'Confirm')
-              : sell
-                ? (error === 'changed'
-                    ? t('Confirmer la vente de', 'Confirm sale of')
-                    : t('Vendre', 'Sell')) +
-                  ' ' +
-                  quantity +
-                  ' ' +
-                  units +
-                  ' · ' +
-                  money(cents! * quantity, lang)
-                : (error === 'changed' ? t('Confirmer', 'Confirm') : t('Ajouter', 'Add')) +
-                  ' ' +
-                  quantity +
-                  ' ' +
-                  units}
+          {submitLabel()}
         </button>
       </footer>
     </form>

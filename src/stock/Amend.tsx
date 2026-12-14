@@ -1,10 +1,8 @@
-import { limits } from './limits.ts'
-import { Feedback } from './Feedback.tsx'
+import { limits } from '../limits.ts'
+import { Feedback, type UI } from '../ui.tsx'
 import { useState } from 'react'
-import { errorCode, money, unitPrice, whole, type Product, type Adjustment } from './inventory.ts'
-import type { UI } from './shared.tsx'
-
-export type BulkMode = 'add' | 'remove'
+import { errorCode, money, unitPrice, whole, type Product, type Adjustment } from '../inventory.ts'
+import type { BulkMode } from '../navigation.ts'
 
 export function Amend({
   bulk,

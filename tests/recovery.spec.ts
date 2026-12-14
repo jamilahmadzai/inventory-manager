@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { click, test, expect, post, user, switchHomeToEnglish } from './local.ts'
-import type { Page, APIRequestContext } from '@playwright/test'
-import type { Product } from '../src/inventory.ts'
-const snapshot = async (client: APIRequestContext): Promise<Product[]> =>
-  (await (await client.get('/api/inventory')).json()).items
+import { screenshot, inventory, click, test, expect, post, user, switchHomeToEnglish } from './local.ts'
+import type { Page } from '@playwright/test'
 async function seed(p: Page, url: string, quantity = 10) {
   const key = randomUUID()
   const response = await post(p.request, url, 'stock', {
@@ -25,7 +22,7 @@ async function sale(p: Page) {
 for (const units of [10, 1])
   test(
     'two Staff accounts sell one each from ' + units + ' at the same time',
-    async ({ page, browser, baseURL }, info) => {
+    async ({ page, browser, baseURL }) => {
       const url = baseURL!
       const id = await seed(page, url, units)
       const staff = await Promise.all(
@@ -48,7 +45,7 @@ for (const units of [10, 1])
       )
       try {
         await Promise.all(staff.map((p) => click(p, /Sell 1 unit/)))
-        await expect.poll(async () => (await snapshot(page.request))[0].count).toBe(units - 1)
+        await expect.poll(async () => (await inventory(page))[0].count).toBe(units - 1)
         await expect
           .poll(async () => (await Promise.all(staff.map((p) => p.getByRole('alert').count()))).join(''))
           .toMatch(/^(10|01)$/)
@@ -58,18 +55,15 @@ for (const units of [10, 1])
           await expect(other.getByRole('alert')).toContainText('confirm again')
           await expect(other.locator('.balance .current')).toHaveText('9')
           await expect(other.locator('.balance b')).toHaveText('8')
-          await other.screenshot({
-            path: '.cache/' + info.project.name + '-competing.png',
-            fullPage: true,
-          })
-          expect((await snapshot(page.request))[0].count).toBe(9)
+          await screenshot(other, 'competing', { fullPage: true })
+          expect((await inventory(page))[0].count).toBe(9)
           await click(other, /Confirm sale of 1 unit/)
           await expect(other.locator('.product b')).toHaveText('8')
         } else {
           await expect(other.getByRole('alert')).toContainText('Insufficient stock')
           await expect(other.locator('footer button')).toBeDisabled()
         }
-        const [item] = await snapshot(page.request)
+        const [item] = await inventory(page)
         expect(item.id).toBe(id)
         expect(item.count).toBe(Math.max(0, units - 2))
         expect(item.history).toHaveLength(units === 10 ? 3 : 2)
@@ -108,13 +102,13 @@ test('new price requires fresh confirmation with original quantity and server to
   await click(page, /Sell 3 units/)
   await expect(page.getByRole('alert')).toContainText('confirm again')
   await expect(page.getByLabel('Quantity')).toHaveValue('3')
-  expect((await snapshot(page.request))[0].count).toBe(10)
+  expect((await inventory(page))[0].count).toBe(10)
   await click(page, /Confirm sale of 3 units.*20.70/)
   await expect(page.locator('.product b')).toHaveText('7')
   await click(page, /Coffee/)
   await page.locator('.movement-summary').first().click()
   await expect(page.getByText('Total · €20.70')).toBeVisible()
-  const [item] = await snapshot(page.request)
+  const [item] = await inventory(page)
   expect(item.history.map((m) => m.totalCents)).toEqual([2070, undefined, 6500])
 })
 test('lost reply after commit, reopen and replay without any duplicate sale', async ({
@@ -151,7 +145,7 @@ test('lost reply after commit, reopen and replay without any duplicate sale', as
   await expect(page.getByRole('button', { name: 'Next sale' })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(key)
   expect((await post(page.request, baseURL!, 'commit', { key })).status()).toBe(200)
-  const [item] = await snapshot(page.request)
+  const [item] = await inventory(page)
   expect(item.history).toHaveLength(3)
   expect(item.history[1].key).toBe(key)
   expect(item.count).toBe(11)
@@ -159,7 +153,7 @@ test('lost reply after commit, reopen and replay without any duplicate sale', as
 test('interruption before commit survives reopening and simultaneous retries share one ID', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   await seed(page, baseURL!)
   await sale(page)
   const keys: string[] = []
@@ -174,12 +168,12 @@ test('interruption before commit survives reopening and simultaneous retries sha
   await expect(page.getByText('Sale · 1 × €6.50')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Coffee 500 g' })).toBeVisible()
-  await page.screenshot({ path: '.cache/' + info.project.name + '-pending.png', fullPage: true })
-  expect((await snapshot(page.request))[0].count).toBe(10)
+  await screenshot(page, 'pending', { fullPage: true })
+  expect((await inventory(page))[0].count).toBe(10)
   await click(page, 'Retry save')
   await expect(page.locator('.product b')).toHaveText('9')
   expect(keys).toEqual([keys[0], keys[0]])
-  expect((await snapshot(page.request))[0].history).toHaveLength(2)
+  expect((await inventory(page))[0].history).toHaveLength(2)
 })
 test('request identity, changed details, discarded saves and forged totals', async ({
   page,
@@ -209,7 +203,7 @@ test('request identity, changed details, discarded saves and forged totals', asy
     })
     expect((await post(p.request, url, 'commit', key)).status()).toBe(409)
     expect((await post(p.request, url, 'stock', { ...command, quantity: 3 })).status()).toBe(409)
-    expect((await snapshot(page.request))[0].count).toBe(10)
+    expect((await inventory(page))[0].count).toBe(10)
   } finally {
     await p.close()
   }
@@ -222,9 +216,30 @@ test('request identity, changed details, discarded saves and forged totals', asy
     state: 'unsaved',
   })
   expect((await send('commit', second)).status()).toBe(409)
-  const [item] = await snapshot(page.request)
+  const [item] = await inventory(page)
   expect(item.count).toBe(9)
   expect(item.history).toHaveLength(2)
+})
+test('retrying a delivery after two sales preserves the balance and the ledger', async ({
+  page,
+  baseURL,
+}) => {
+  const id = await seed(page, baseURL!, 120)
+  const send = (data: object) => post(page.request, baseURL!, 'stock', data)
+  const target = { id, cents: 650, expectedCount: 120 }
+  const delivery = { key: randomUUID(), mode: 'receive', target, quantity: 24 }
+  expect((await send(delivery)).status()).toBe(200)
+  for (const expectedCount of [144, 143]) {
+    const sale = { key: randomUUID(), mode: 'sell', quantity: 1, target: { ...target, expectedCount } }
+    expect((await send(sale)).status()).toBe(200)
+  }
+  const [before] = await inventory(page)
+  expect(before.count).toBe(142)
+  expect(before.history.map((m) => m.balance)).toEqual([142, 143, 144, 120])
+  expect(before.history.every((m) => m.cents === 650)).toBe(true)
+  expect((await send(delivery)).status()).toBe(200)
+  expect((await send({ ...delivery, quantity: 3 })).status()).toBe(409)
+  expect(await inventory(page)).toEqual([before])
 })
 test('a stale prepared sale stays rejected even after stock is replenished', async ({
   page,
@@ -245,7 +260,7 @@ test('a stale prepared sale stays rejected even after stock is replenished', asy
   })
   expect(await (await call('recovery', key)).json()).toEqual({ state: 'unsaved' })
   expect((await call('commit', key)).status()).toBe(409)
-  expect((await snapshot(page.request))[0].count).toBe(10)
+  expect((await inventory(page))[0].count).toBe(10)
 })
 
 test('two immediate taps create a single prepared sale', async ({ page, baseURL }) => {
@@ -262,13 +277,13 @@ test('two immediate taps create a single prepared sale', async ({ page, baseURL 
   })
   await expect(page.locator('.product b')).toHaveText('9')
   expect(attempts).toBe(1)
-  expect((await snapshot(page.request))[0].history).toHaveLength(2)
+  expect((await inventory(page))[0].history).toHaveLength(2)
 })
 
 test('sale confirmation keeps its original quantity, price and balance after a later delivery', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const id = await seed(page, baseURL!)
   await sale(page)
   await page.getByLabel('Quantity').fill('3')
@@ -288,5 +303,5 @@ test('sale confirmation keeps its original quantity, price and balance after a l
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(page.locator('.product b')).toHaveText('57')
   await expect(notice).toContainText('Sold 3 · €19.50 · 7 in stock')
-  await page.screenshot({ path: '.cache/' + info.project.name + '-sale-confirmation.png' })
+  await screenshot(page, 'sale-confirmation')
 })

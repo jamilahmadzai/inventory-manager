@@ -1,7 +1,8 @@
-import { limits } from './limits.ts'
+import { limits } from '../limits.ts'
 import { ArrowDownUp, ChevronDown, Tag } from 'lucide-react'
-import { normalized, searchProducts, type Product } from './inventory.ts'
-import { ProductRow, type Text, type UI } from './shared.tsx'
+import { normalized, searchProducts, type Product } from '../inventory.ts'
+import { ProductRow } from './ProductRow.tsx'
+import type { Text, UI } from '../ui.tsx'
 
 function categories(items: Product[]) {
   const values = new Map<string, string>()

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, money, updateReference } from '../src/inventory.ts'
-import { parisDay, periodStart, summarize } from '../src/reports.ts'
+import { money } from '../src/inventory.ts'
+import { parisDay, periodStart, summarize } from '../src/settings/reports.ts'
 
 test('Paris calendar days, Monday weeks, leap February and daylight saving boundaries', () => {
   const local = (iso) => parisDay(Date.parse(iso))
@@ -50,19 +50,4 @@ test('inventory uses active balances, historical revenue keeps archived sales an
   assert.deepEqual(salesFor(at, 'month'), { sales: 3, units: 6n, cents: 654n })
   assert.deepEqual(salesFor(Date.UTC(2026, 1, 1), 'month'), { sales: 0, units: 0n, cents: 0n })
   assert.equal(money(9007199254740993n, 'en'), '€90,071,992,547,409.93')
-})
-
-test('staff set initial categories, only managers and admins can change or clear them', () => {
-  const create = { name: 'Tea', cents: 650, category: 'Drinks' }
-  const command = { key: 'id', target: { create }, mode: 'receive', quantity: 3 }
-  const initial = apply([], command, 1)
-  const edit = { id: 'id', version: 0, category: 'Tea' }
-  assert.throws(() => updateReference(initial, edit, 'staff'), /forbidden/)
-  assert.throws(() => updateReference(initial, { ...edit, category: null }, 'staff'), /forbidden/)
-  const changed = updateReference(initial, edit, 'manager')
-  assert.equal(changed[0].category, 'Tea')
-  assert.throws(() => updateReference(changed, edit, 'manager'), /changed/)
-  const cleared = updateReference(changed, { ...edit, version: 1, category: null }, 'admin')
-  assert.equal(cleared[0].category, undefined)
-  assert.equal(cleared[0].history, initial[0].history)
 })

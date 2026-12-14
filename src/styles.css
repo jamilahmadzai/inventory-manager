@@ -133,7 +133,8 @@ button:disabled {
 button:enabled:active {
   filter: brightness(0.92);
 }
-:focus-visible:not(h1) {
+:focus-visible:not(h1),
+.role-picker input:focus-visible + span {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
@@ -162,6 +163,7 @@ button:enabled:active {
   font-weight: 700;
 }
 .secondary,
+.camera-controls button[aria-pressed=true],
 .success {
   background: var(--mint);
   color: var(--green);
@@ -491,8 +493,6 @@ footer {
 }
 .product {
   padding: 12px 0;
-}
-.product {
   width: 100%;
   gap: 12px;
   border-radius: 0;
@@ -617,10 +617,6 @@ footer {
 }
 .camera-controls button:last-child {
   margin-left: auto;
-}
-.camera-controls button[aria-pressed=true] {
-  background: var(--mint);
-  color: var(--green);
 }
 .viewfinder > small {
   margin: 8px 0 12px;
@@ -977,10 +973,6 @@ input[aria-invalid=true]:not([hidden], [type=radio]) {
   border-color: var(--green);
   box-shadow: inset 0 0 0 1px var(--green);
 }
-.role-picker input:focus-visible + span {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-}
 .welcome {
   margin: auto 0;
   padding: 36px 0 54px;
@@ -1304,17 +1296,13 @@ input[aria-invalid=true]:not([hidden], [type=radio]) {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0 8px;
+  font-size: .9375rem;
 }
 .sync-error button {
   margin: 0;
   font-size: .8125rem;
   padding-inline: 4px;
   gap: 6px;
-}
-.sync-error {
-  font-size: .9375rem;
-}
-.sync-error button {
   color: inherit;
   text-decoration: underline;
 }

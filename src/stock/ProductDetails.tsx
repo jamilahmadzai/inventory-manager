@@ -1,10 +1,10 @@
 import { Check } from 'lucide-react'
 import { useState } from 'react'
-import { money, type Product, type ReferenceChange } from './inventory.ts'
-import { Photo, type UI } from './shared.tsx'
-import { Feedback } from './Feedback.tsx'
+import { money, type Product, type ReferenceChange } from '../inventory.ts'
+import { Photo } from './ProductRow.tsx'
+import { Feedback, type UI } from '../ui.tsx'
 import { History } from './History.tsx'
-import { bulkLabel, editLabel, type Navigate } from './navigation.ts'
+import { bulkLabel, editLabel, type Navigate } from '../navigation.ts'
 import { StockActions } from './StockActions.tsx'
 
 export function ProductDetails({

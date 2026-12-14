@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
-import { limits } from './limits.ts'
+import { limits } from '../limits.ts'
 import { Search, Plus } from 'lucide-react'
 import {
   codeKey,
@@ -10,13 +10,28 @@ import {
   searchProducts,
   type Mode,
   type Product,
-} from './inventory.ts'
-import type { Input } from './photos.ts'
-import { candidates, nearWord, refine, strongMatch, withLabel } from './matching.ts'
-import { useVision } from './useVision.ts'
-import { useLabel } from './useLabel.ts'
-import { Capture } from './Capture.tsx'
-import { ProductRow, type UI, type Selection } from './shared.tsx'
+} from '../inventory.ts'
+import type { Input } from '../photos/camera.ts'
+import { candidates, nearWord, refine, strongMatch, withLabel } from '../photos/matching.ts'
+import { useVision } from '../photos/useVision.ts'
+import { useLabel } from '../photos/useLabel.ts'
+import { Capture } from '../photos/Capture.tsx'
+import { ProductRow } from './ProductRow.tsx'
+import type { Selection } from '../navigation.ts'
+import type { UI } from '../ui.tsx'
+
+// Prefer exact name, label and code results. Fuzzy results always need a tap.
+function searchSuggestions(items: Product[], text: string) {
+  const results = searchProducts(items, text)
+  if (results.length || text.length < 5) return results
+  const terms = searchName(text).split(' ')
+  return items.filter((item) =>
+    productNames(item).some((name) => {
+      const words = searchName(name).split(' ')
+      return terms.every((term) => words.some((word) => nearWord(term, word)))
+    }),
+  )
+}
 
 export function Identify({
   t,
@@ -86,20 +101,11 @@ export function Identify({
   const { reading, label, unavailable } = useLabel(photo?.photo, attempt)
   const { checking, scores, conflicts, incomplete } = useVision(photo, active, visual, attempt)
   const limited = incomplete || unavailable
-  const matches =
-    checking || reading ? [] : withLabel(active, refine(active, visual, scores), label, conflicts)
+  const photoReady = photo && !checking && !reading
+  const matches = photoReady ? withLabel(active, refine(active, visual, scores), label, conflicts) : []
   const weak = matches.findIndex((m) => m.label !== true && m.score < strongMatch)
-  const exactResults = text ? searchProducts(active, text) : []
-  const terms = searchName(text).split(' ')
   const results = text
-    ? exactResults.length || text.length < 5
-      ? exactResults
-      : active.filter((p) => {
-          return productNames(p).some((value) => {
-            const words = searchName(value).split(' ')
-            return terms.every((t) => words.some((w) => nearWord(t, w)))
-          })
-        })
+    ? searchSuggestions(active, text)
     : pending?.signature
       ? matches.map((match) => match.p)
       : active
@@ -111,11 +117,10 @@ export function Identify({
   function submitSearch() {
     if (!text || busy) return
     if (findCode(items, text) || isShared(items, text)) return identify({ code: text })
-    const exact = results.filter((p) =>
-      productNames(p).some((value) => searchName(value) === searchName(text)),
-    )
+    const queryName = searchName(text)
+    const exact = results.filter((p) => productNames(p).some((value) => searchName(value) === queryName))
     const names = results.filter((p) =>
-      productNames(p).some((value) => searchName(value).includes(searchName(text))),
+      productNames(p).some((value) => searchName(value).includes(queryName)),
     )
     if (exact.length === 1) choose(exact[0])
     else if (names.length === 1) choose(names[0])
@@ -224,14 +229,14 @@ export function Identify({
           {t('Nouveau produit', 'New product')}
         </button>
       )}
-      {photo && !checking && !reading && weak !== 0 && (!limited || !!results.length) && (
+      {photoReady && weak !== 0 && (!limited || !!results.length) && (
         <h3>
           {results.length
             ? t('Correspondances possibles', 'Possible matches')
             : t('Aucune suggestion', 'No suggestions')}
         </h3>
       )}
-      {photo && !checking && !reading && !limited && !results.length && (
+      {photoReady && !limited && !results.length && (
         <p>
           {!active.some((item) => item.signature)
             ? t(
@@ -260,7 +265,7 @@ export function Identify({
           />
         </Fragment>
       ))}
-      {photo && !checking && !reading && limited && (
+      {photoReady && limited && (
         <div>
           <p role="status">
             {incomplete && unavailable

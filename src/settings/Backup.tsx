@@ -1,11 +1,10 @@
-import { limits } from './limits.ts'
-import { PasswordField } from './PasswordField.tsx'
-import { Feedback } from './Feedback.tsx'
+import { limits } from '../limits.ts'
+import { PasswordField } from '../PasswordField.tsx'
+import { Feedback, type Text } from '../ui.tsx'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Download, ShieldCheck } from 'lucide-react'
-import { api } from './store.ts'
-import { maxBytes, seal, unseal, type Manifest } from './archive.ts'
-import type { Text } from './shared.tsx'
+import { api } from '../store.ts'
+import { maxBytes, seal, unseal, type Manifest } from '../archive.ts'
 
 type Status = {
   last: { created_at: string; verified_at: string } | null

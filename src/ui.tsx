@@ -1,6 +1,17 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { CheckCircle2, CircleAlert } from 'lucide-react'
-import type { Text } from './shared.tsx'
+import type { Language } from './inventory.ts'
+
+export type Text = (fr: string, en: string) => string
+export type UI = { t: Text; lang: Language }
+
+export function LanguageButton({ t, onClick }: { t: Text; onClick: () => void }) {
+  return (
+    <button className="lang" aria-label={t('Switch to English', 'Passer en français')} onClick={onClick}>
+      {t('EN', 'FR')}
+    </button>
+  )
+}
 
 export function Feedback({ success = false, children }: { success?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLParagraphElement>(null)

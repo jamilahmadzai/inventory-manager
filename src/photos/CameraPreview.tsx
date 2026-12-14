@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Flashlight, SwitchCamera, X } from 'lucide-react'
-import { openCamera, scan } from './photos.ts'
-import type { Text } from './shared.tsx'
+import { openCamera, scan } from './camera.ts'
+import type { Text } from '../ui.tsx'
 
 export type CameraMode = 'scan' | 'photo'
 export type CameraProblem = 'permission' | 'unavailable' | 'interrupted' | 'timeout'

@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { api, sync, type Snapshot } from './store.ts'
 import { isRejectedChange, money, type Product } from './inventory.ts'
-import type { UI } from './shared.tsx'
+import type { UI } from './ui.tsx'
 import type { Receipt } from './requests.ts'
 
 type Result =

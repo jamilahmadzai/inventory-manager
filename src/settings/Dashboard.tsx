@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { money, type Product } from './inventory.ts'
+import { money, type Product } from '../inventory.ts'
 import { parisDay, periodStart, summarize, type Period } from './reports.ts'
-import type { UI } from './shared.tsx'
+import type { UI } from '../ui.tsx'
 
 export function Dashboard({ items, t, lang }: UI & { items: Product[] }) {
   const { stock, salesFor } = useMemo(() => summarize(items), [items])

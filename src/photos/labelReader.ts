@@ -1,9 +1,9 @@
 import { createOCREngine, supportsFastBuild, type OCREngine } from 'tesseract-wasm'
-import fast from '../node_modules/tesseract-wasm/dist/tesseract-core.wasm?url'
-import core from '../node_modules/tesseract-wasm/dist/tesseract-core-fallback.wasm?url'
+import fast from '../../node_modules/tesseract-wasm/dist/tesseract-core.wasm?url'
+import core from '../../node_modules/tesseract-wasm/dist/tesseract-core-fallback.wasm?url'
 import model from '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url'
 import { lines, lineImage } from './lettering.ts'
-import { limits } from './limits.ts'
+import { limits } from '../limits.ts'
 import type { Region } from './focus.ts'
 
 async function read(url: string) {

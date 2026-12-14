@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { test, expect, post, switchHomeToEnglish, uploadPhoto, user } from './local.ts'
+import {
+  screenshot,
+  button,
+  click,
+  inventory,
+  test,
+  expect,
+  post,
+  switchHomeToEnglish,
+  uploadPhoto,
+  user,
+} from './local.ts'
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const click = (page: Page, name: string) => button(page, name).click()
 const search = (page: Page) => page.getByLabel('Name or code')
-const stock = async (page: Page) => (await (await page.request.get('/api/inventory')).json()).items
 async function seed(page: Page, url: string) {
   const key = randomUUID()
   const create = {
@@ -105,7 +113,7 @@ test('None of these keeps the reference photo through creation and reload', asyn
 test('catalogue edits, shared-code repair, archive and restore preserve stock and history', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const url = baseURL!
   const id = await seed(page, url)
   await open(page)
@@ -121,7 +129,7 @@ test('catalogue edits, shared-code repair, archive and restore preserve stock an
   await expect(page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).resolves.toBe(
     true,
   )
-  await page.screenshot({ path: '.cache/' + info.project.name + '-catalogue.png', fullPage: true })
+  await screenshot(page, 'catalogue', { fullPage: true })
   await click(page, 'Save changes')
   await expect(page.getByText('Case × 12 · BOX-12')).toBeVisible()
   await page.locator('.manage-product summary').click()
@@ -148,7 +156,7 @@ test('catalogue edits, shared-code repair, archive and restore preserve stock an
   await search(page).press('Enter')
   await expect(page.getByRole('alert')).toContainText('Archived')
   await click(page, 'Back')
-  const [archived] = await stock(page)
+  const [archived] = await inventory(page)
   expect(archived).toMatchObject({
     name: 'Café 275 g',
     archived: true,
@@ -179,13 +187,13 @@ test('catalogue edits, shared-code repair, archive and restore preserve stock an
   await page.getByLabel('Cases received').fill('2')
   await click(page, 'Add 24 units')
   await expect(page.locator('.product b')).toHaveText('36')
-  expect((await stock(page))[0].history).toHaveLength(2)
+  expect((await inventory(page))[0].history).toHaveLength(2)
 })
 
 test('long histories keep actions in view and both Back controls protect drafts and return to the product', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const id = await seed(page, baseURL!)
   for (let i = 0; i < 100; i++) {
     const response = await post(page.request, baseURL!, 'stock', {
@@ -232,7 +240,7 @@ test('long histories keep actions in view and both Back controls protect drafts 
   await page.evaluate(() => window.scrollTo(0, 8000))
   await expect(button(page, 'Add')).toBeInViewport()
   await expect(button(page, 'Sell')).toBeInViewport()
-  await page.screenshot({ path: '.cache/' + info.project.name + '-long-history.png' })
+  await screenshot(page, 'long-history')
   await click(page, 'Sell')
   await click(page, 'Increase')
   page.once('dialog', (d) => d.dismiss())
@@ -253,7 +261,7 @@ test('long histories keep actions in view and both Back controls protect drafts 
   page.once('dialog', (d) => d.dismiss())
   await click(page, 'Back')
   await expect(page.getByLabel('Product name')).toHaveValue('Draft')
-  expect((await stock(page))[0].count).toBe(100)
+  expect((await inventory(page))[0].count).toBe(100)
 })
 
 test('adding a scanned product has no optional case setup and can discard a generic unit label', async ({
@@ -271,7 +279,7 @@ test('adding a scanned product has no optional case setup and can discard a gene
   await page.getByLabel('Unit price (€)').fill('3')
   await click(page, 'Add 10 units')
   await expect(page.locator('.product b')).toHaveText('10')
-  const [item] = await stock(page)
+  const [item] = await inventory(page)
   expect(item.code).toBeUndefined()
   expect(item.carton).toBeUndefined()
   await page.locator('.product').click()
@@ -316,7 +324,7 @@ test('catalogue edits require an admin or manager on the server', async ({ page,
 test('long catalogue restores position and offers creation before the list', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   for (let i = 0; i < 24; i++) {
     expect(
       (
@@ -347,7 +355,7 @@ test('long catalogue restores position and offers creation before the list', asy
   }
   await click(page, 'Add')
   await expect(button(page, 'New product')).toBeInViewport()
-  await page.screenshot({ path: '.cache/' + info.project.name + '-add-list.png' })
+  await screenshot(page, 'add-list')
   await click(page, 'Back')
   await page.getByLabel('Search').fill('Organic milk')
   await click(page, 'Add')

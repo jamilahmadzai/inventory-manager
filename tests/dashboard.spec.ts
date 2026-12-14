@@ -1,31 +1,39 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, post, switchHomeToEnglish, openAccount, user } from './local.ts'
+import {
+  click,
+  screenshot,
+  test,
+  expect,
+  post,
+  switchHomeToEnglish,
+  openAccount,
+  user,
+} from './local.ts'
 
 test('add and edit a category, filter and sort while dashboard totals stay global', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   await page.goto('/')
   await switchHomeToEnglish(page)
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const stock = page.locator('.dashboard > .metrics dd')
   const report = async (totals: string[]) => {
     await expect(page.locator('.dashboard, .backup')).toHaveCount(0)
     await expect(page.getByText(/Last sync/)).toBeHidden()
     await openAccount(page)
-    await click('Settings')
+    await click(page, 'Settings')
     await page.getByText('Sales and stock', { exact: true }).click()
     await expect(stock).toHaveText(totals)
-    await click('Back')
+    await click(page, 'Back')
   }
   await report(['0', '0', '€0.00'])
-  await click('Add')
-  await click('New product')
+  await click(page, 'Add')
+  await click(page, 'New product')
   await page.getByLabel('Product name').fill('Tea')
   await page.getByLabel('Category').fill('  Hot   drinks  ')
   await page.getByLabel('Units received').fill('10')
   await page.getByLabel('Unit price (€)').fill('2,50')
-  await click('Add 10 units')
+  await click(page, 'Add 10 units')
   await report(['1', '10', '€25.00'])
   for (const create of [
     { name: 'Apple', cents: 110 },
@@ -54,10 +62,7 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
     await sort.selectOption(value)
     await expect(names).toHaveText([...expected])
   }
-  await page.screenshot({
-    path: '.cache/' + info.project.name + '-dashboard.png',
-    animations: 'disabled',
-  })
+  await screenshot(page, 'dashboard')
   await page.getByLabel('Category').selectOption({ label: 'Hot drinks' })
   await expect(names).toHaveText(['Coffee', 'Tea'])
   await page.getByLabel('Search').fill('tea')
@@ -65,21 +70,21 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
   await report(['3', '17', '€39.50'])
   await names.click()
   await page.locator('.manage-product summary').click()
-  await click('Edit product')
+  await click(page, 'Edit product')
   await expect(page.getByLabel('Category')).toHaveValue('Hot drinks')
   await page.getByLabel('Category').fill('Herbal')
-  await click('Save changes')
+  await click(page, 'Save changes')
   await expect(page.getByText('Herbal', { exact: true })).toBeVisible()
-  await click('Back')
+  await click(page, 'Back')
   await page.reload()
   await page.getByLabel('Category').selectOption({ label: 'Herbal' })
   await expect(names).toHaveText(['Tea'])
   await names.click()
   await page.locator('.manage-product summary').click()
-  await click('Edit product')
+  await click(page, 'Edit product')
   await page.getByLabel('Category').fill('')
-  await click('Save changes')
-  await click('Back')
+  await click(page, 'Save changes')
+  await click(page, 'Back')
   await page.getByLabel('Category').selectOption({ label: 'Uncategorized' })
   await expect(names).toHaveText(['Tea', 'Apple'])
 })
@@ -87,7 +92,7 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
 test('French sales report, prior periods, current price, archived sales and reversal', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const id = randomUUID(),
     sale = randomUUID()
   const send = async (path: string, body: object) =>
@@ -108,30 +113,26 @@ test('French sales report, prior periods, current price, archived sales and reve
   await page.goto('/')
   const stock = page.locator('.dashboard > .metrics dd')
   const totals = page.locator('#sales dd')
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const openReport = async () => {
     await expect(page.locator('.dashboard, .backup')).toHaveCount(0)
-    await click('Menu du compte')
-    await click('Profil et réglages')
-    await click('Réglages')
+    await click(page, 'Menu du compte')
+    await click(page, 'Profil et réglages')
+    await click(page, 'Réglages')
     await page.getByText('Ventes et stock', { exact: true }).click()
   }
   await openReport()
   await expect(stock).toHaveText(['1', '6', '24,00 €'])
   await expect(totals).toHaveText(['1', '2', '7,00 €'])
   for (const period of ['Jour', 'Semaine', 'Mois']) {
-    await click(period)
+    await click(page, period)
     await expect(totals).toHaveText(['1', '2', '7,00 €'])
-    await click('Période précédente')
+    await click(page, 'Période précédente')
     await expect(totals).toHaveText(['0', '0', '0,00 €'])
-    await click('Période suivante')
+    await click(page, 'Période suivante')
     await expect(page.getByRole('button', { name: 'Période suivante' })).toBeDisabled()
   }
-  await click('Semaine')
-  await page.locator('.reports').screenshot({
-    path: '.cache/' + info.project.name + '-sales-fr.png',
-    animations: 'disabled',
-  })
+  await click(page, 'Semaine')
+  await screenshot(page.locator('.reports'), 'sales-fr')
   await page.evaluate(() => (document.documentElement.style.fontSize = '20px'))
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await send('reference', { id, version: 0, archived: true })

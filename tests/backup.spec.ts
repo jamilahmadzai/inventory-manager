@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { click, test, post, user, expect, switchHomeToEnglish, openAccount } from './local.ts'
+import {
+  screenshot,
+  click,
+  test,
+  post,
+  user,
+  expect,
+  switchHomeToEnglish,
+  openAccount,
+} from './local.ts'
 import { seal, unseal } from '../src/archive.ts'
 import { restoreCopy } from '../server/restore.ts'
 import { pool } from '../server/database.ts'
@@ -31,7 +40,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
   page,
   browser,
   baseURL,
-}, info) => {
+}) => {
   test.setTimeout(50000)
   const url = baseURL!
   const employee = user('colleague')
@@ -117,7 +126,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
   await panel(page)
   await expect(page.getByText('Daily backup due')).toBeVisible()
   await expect(page.locator('.backup')).toBeVisible()
-  await page.locator('.backup').screenshot({ path: '.cache/' + info.project.name + '-backup.png' })
+  await screenshot(page.locator('.backup'), 'backup')
   const phrase = randomUUID()
   await page.getByLabel('Backup passphrase').fill(phrase)
   await page.getByLabel('Repeat passphrase').fill(randomUUID())
@@ -319,7 +328,7 @@ test('anonymous, manager and staff cannot read, create or verify backups', async
 test('admin reminder, verification of the latest file and retry after a failed status check', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   test.setTimeout(40000)
   const id = randomUUID()
   const stock = async (quantity: number, target: object) =>
@@ -364,9 +373,7 @@ test('admin reminder, verification of the latest file and retry after a failed s
   await panel(page)
   const second = await download(page, phrase)
   await expect(page.locator('.backup-download')).toContainText('1 product · 2 movements')
-  await page
-    .locator('.backup')
-    .screenshot({ path: '.cache/' + info.project.name + '-backup-download.png' })
+  await screenshot(page.locator('.backup'), 'backup-download')
   await verify(first)
   await expect(page.getByRole('alert')).toContainText('Choose the file you just created')
   const pending = await status(page)

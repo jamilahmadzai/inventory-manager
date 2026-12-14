@@ -1,6 +1,8 @@
 import {
+  screenshot,
+  receipt,
   click,
-  trial as test,
+  signedOut as test,
   expect,
   post,
   user,
@@ -23,18 +25,25 @@ const signIn = async (page: Page, account: ReturnType<typeof user>, first = fals
   await click(page, first ? 'Create Admin account' : 'Sign in')
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
 }
-const receipt = (name: string) => ({
-  mode: 'receive',
-  key: randomUUID(),
-  target: { create: { name, cents: 650 } },
-  quantity: 120,
+
+test('the chosen language survives sign-in even if the browser cannot save it', async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    }
+  })
+  await signIn(page, user('admin'), true)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await click(page, 'Account menu')
+  await click(page, 'Sign out')
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
 })
 
 test('Staff sale updates Admin, Manager and Staff, with restricted changes and a named history', async ({
   page: admin,
   browser,
   baseURL,
-}, info) => {
+}) => {
   test.setTimeout(55000)
   const url = baseURL!
   const account = user('admin')
@@ -63,7 +72,7 @@ test('Staff sale updates Admin, Manager and Staff, with restricted changes and a
     await admin.getByLabel('Shop name').fill('Test Market')
     await click(admin, 'Save settings')
     await expect(admin.getByRole('status')).toContainText('Saved')
-    await admin.screenshot({ path: '.cache/' + info.project.name + '-team.png', fullPage: true })
+    await screenshot(admin, 'team', { fullPage: true })
     await click(admin, 'Back')
     await signIn(staff, operator)
     await signIn(supervisor, manager)
@@ -81,7 +90,7 @@ test('Staff sale updates Admin, Manager and Staff, with restricted changes and a
     await staff.getByLabel('Quantity').fill('3')
     await click(staff, /Sell 3 units/)
     for (const p of [staff, admin, supervisor]) await expect(p.locator('.product b')).toHaveText('117')
-    await staff.screenshot({ path: '.cache/' + info.project.name + '-staff.png', fullPage: true })
+    await screenshot(staff, 'staff', { fullPage: true })
     await click(supervisor, /Oliva/)
     await expect(supervisor.locator('.movement').first()).toContainText('sam')
     await supervisor.locator('.manage-product summary').click()
@@ -103,7 +112,7 @@ test('Staff sale updates Admin, Manager and Staff, with restricted changes and a
     await expect(supervisor.locator('.movement').nth(2)).toContainText('€6.50')
     await expect(admin.locator('.product b')).toHaveText('116')
     await expect(staff.locator('.product')).toContainText('€6.90')
-    await supervisor.screenshot({ path: '.cache/' + info.project.name + '-manager.png', fullPage: true })
+    await screenshot(supervisor, 'manager', { fullPage: true })
     await openAccount(staff)
     await click(staff, 'Sign out')
     await expect(staff.getByRole('button', { name: 'Sign in' })).toBeVisible()
@@ -218,7 +227,7 @@ test('admin passwords work on first and later employee sign-ins, including after
   page,
   baseURL,
   browser,
-}, info) => {
+}) => {
   const account = user('worker')
   const replacement = user(account.name)
   await post(page.request, baseURL!, 'setup', user('owner'))
@@ -232,7 +241,7 @@ test('admin passwords work on first and later employee sign-ins, including after
   await password.fill(account.password)
   await expect(password).toHaveAttribute('type', 'password')
   // WebKit uses Option+Tab to include buttons in keyboard navigation.
-  await page.keyboard.press(info.project.name === 'webkit' ? 'Alt+Tab' : 'Tab')
+  await page.keyboard.press(test.info().project.name === 'webkit' ? 'Alt+Tab' : 'Tab')
   await expect(form.getByRole('button', { name: 'Show password' })).toBeFocused()
   await page.keyboard.press('Space')
   await expect(password).toHaveAttribute('type', 'text')
@@ -246,10 +255,7 @@ test('admin passwords work on first and later employee sign-ins, including after
     await employee.goto('/')
     const input = employee.getByLabel('Mot de passe', { exact: true })
     await expect(input).toHaveAttribute('type', 'password')
-    await employee.screenshot({
-      path: '.cache/' + info.project.name + '-password.png',
-      animations: 'disabled',
-    })
+    await screenshot(employee, 'password')
     const loginTwice = async (person: typeof account) => {
       for (let i = 0; i < 2; i++) {
         await employee.getByLabel('Identifiant').fill(person.name)
@@ -318,10 +324,7 @@ test('password change and sign-out clear access and reload preserves the saved s
   expect((await (await page.request.get('/api/inventory')).json()).items).toHaveLength(1)
 })
 
-test('team roles stay visible and keyboard accessible in both languages', async ({
-  page,
-  baseURL,
-}, info) => {
+test('team roles stay visible and keyboard accessible in both languages', async ({ page, baseURL }) => {
   await post(page.request, baseURL!, 'setup', user('admin'))
   await post(page.request, baseURL!, 'settings', { name: 'Inventory Manager' })
   await page.goto('/')
@@ -336,19 +339,11 @@ test('team roles stay visible and keyboard accessible in both languages', async 
   await expect(page.getByRole('radio', { name: 'Manager' })).toBeChecked()
   await page.keyboard.press('Tab')
   await expect(page.getByLabel('Password', { exact: true })).toBeFocused()
-  await page.screenshot({
-    path: '.cache/' + info.project.name + '-pamir-team.png',
-    fullPage: true,
-    animations: 'disabled',
-  })
+  await screenshot(page, 'pamir-team', { fullPage: true })
   await click(page, 'Passer en français')
   await expect(page.getByRole('radio', { name: 'Responsable' })).toBeChecked()
   const group = page.getByRole('group', { name: 'Rôle' })
-  await page.screenshot({
-    path: '.cache/' + info.project.name + '-pamir-fr.png',
-    fullPage: true,
-    animations: 'disabled',
-  })
+  await screenshot(page, 'pamir-fr', { fullPage: true })
   for (const width of [320, 390, 430, 960]) {
     await page.setViewportSize({ width, height: 800 })
     await page.evaluate(() => (document.documentElement.style.fontSize = '20px'))
@@ -361,10 +356,7 @@ test('team roles stay visible and keyboard accessible in both languages', async 
   }
 })
 
-test('one inventory menu supports touch, keyboard, language and sign out', async ({
-  page,
-  baseURL,
-}, info) => {
+test('one inventory menu supports touch, keyboard, language and sign out', async ({ page, baseURL }) => {
   await post(page.request, baseURL!, 'setup', user('admin'))
   await page.goto('/')
   const trigger = page.getByRole('button', { name: /Menu du compte|Account menu/ })
@@ -373,10 +365,7 @@ test('one inventory menu supports touch, keyboard, language and sign out', async
   await trigger.tap()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByRole('button', { name: 'Profil et réglages' })).toBeVisible()
-  await page.screenshot({
-    path: '.cache/' + info.project.name + '-account-fr.png',
-    animations: 'disabled',
-  })
+  await screenshot(page, 'account-fr')
   await page.getByRole('heading', { name: 'Inventaire' }).tap()
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await switchHomeToEnglish(page)
@@ -394,13 +383,13 @@ test('one inventory menu supports touch, keyboard, language and sign out', async
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await trigger.click()
   await expect(page.locator('#account-options')).toHaveCSS('transition-duration', '0s')
-  await page.screenshot({ path: '.cache/' + info.project.name + '-account-en.png' })
+  await screenshot(page, 'account-en')
   await page.setViewportSize({ width: 320, height: 600 })
   await page.evaluate(() => (document.documentElement.style.fontSize = '20px'))
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await click(page, 'Language · Switch to French')
   await trigger.click()
-  await page.screenshot({ path: '.cache/' + info.project.name + '-account-large.png' })
+  await screenshot(page, 'account-large')
   await click(page, 'Déconnexion')
   await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible()
   expect((await page.request.get('/api/inventory')).status()).toBe(401)

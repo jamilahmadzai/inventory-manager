@@ -1,14 +1,12 @@
 import { ArrowDownToLine, ArrowUpFromLine, Check, Search } from 'lucide-react'
-import { money, searchProducts, type Mode, type Product, type Movement } from './inventory.ts'
-import type { UI } from './shared.tsx'
-import type { Navigate } from './navigation.ts'
+import { money, searchProducts, type Mode, type Product } from '../inventory.ts'
+import type { UI } from '../ui.tsx'
+import type { Navigate, StockNotice } from '../navigation.ts'
 import { Catalogue } from './Catalogue.tsx'
 import { StockActions } from './StockActions.tsx'
 
 export const initialFilters = { archived: false, category: '', sort: 'recent', query: '' }
 type Filters = typeof initialFilters
-
-export type StockNotice = Pick<Movement, 'delta' | 'balance' | 'totalCents'> & { name: string }
 
 export function Confirmation({
   notice,

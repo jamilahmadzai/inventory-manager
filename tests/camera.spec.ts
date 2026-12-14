@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
-import { test, expect, switchHomeToEnglish, uploadPhoto } from './local.ts'
+import { screenshot, button, test, expect, switchHomeToEnglish, uploadPhoto } from './local.ts'
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 async function camera(page: Page) {
   await page.evaluate(() => {
     const streams: MediaStream[] = []
@@ -62,7 +61,7 @@ const state = (page: Page) =>
 
 test('use the torch, switch devices, recover from an interruption and stop for manual search', async ({
   page,
-}, info) => {
+}) => {
   await page.goto('/')
   await switchHomeToEnglish(page)
   await camera(page)
@@ -71,10 +70,7 @@ test('use the torch, switch devices, recover from an interruption and stop for m
   const light = button(page, 'Flashlight')
   await light.click()
   await expect(light).toHaveAttribute('aria-pressed', 'true')
-  await page.screenshot({
-    path: '.cache/' + info.project.name + '-camera-controls.png',
-    animations: 'disabled',
-  })
+  await screenshot(page, 'camera-controls')
   await light.click()
   await button(page, 'Switch camera').click()
   await expect

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, Share, EllipsisVertical, Smartphone } from 'lucide-react'
-import type { Text } from './shared.tsx'
+import type { Text } from '../ui.tsx'
 
 type Prompt = Event & { prompt: () => Promise<unknown> }
 

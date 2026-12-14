@@ -1,23 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { click, test, expect, uploadPhoto, testImages, post } from './local.ts'
+import { screenshot, uploadCode, click, test, expect, uploadPhoto, testImages, post } from './local.ts'
 import type { Page } from '@playwright/test'
 test.beforeEach(async ({ page }) => testImages(page))
-const upload = (p: Page, file: string) =>
-  p
-    .locator('input[type=file]')
-    .last()
-    .setInputFiles('tests/samples/' + file + '.png')
 const fits = async (p: Page) =>
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Votre première livraison')).toBeVisible()
 })
-test('empty first delivery, language, fresh photo, sale, history, restock', async ({ page }, info) => {
-  const shot = async (name: string) =>
-    page.screenshot({ path: '.cache/' + info.project.name + '-' + name + '.png', fullPage: true })
+test('empty first delivery, language, fresh photo, sale, history, restock', async ({ page }) => {
   await fits(page)
-  await shot('home')
+  await screenshot(page, 'home', { fullPage: true })
   await click(page, 'Ajouter')
   await uploadPhoto(page)
   await page.getByLabel('Nom du produit').fill('Huile d’olive 500 ml')
@@ -28,7 +21,7 @@ test('empty first delivery, language, fresh photo, sale, history, restock', asyn
   await expect(page.getByLabel('Units received')).toHaveValue('120')
   await page.getByLabel('Unit price (€)').fill('6.50')
   await fits(page)
-  await shot('receive')
+  await screenshot(page, 'receive', { fullPage: true })
   await click(page, 'Add 120 units')
   await expect(page.getByRole('status')).toContainText('120 in stock')
   await page.reload()
@@ -62,7 +55,7 @@ test('empty first delivery, language, fresh photo, sale, history, restock', asyn
   await expect(page.locator('.balance b')).toHaveText('119')
   await click(page, 'Passer en français')
   await fits(page)
-  await shot('sell')
+  await screenshot(page, 'sell', { fullPage: true })
   await click(page, /Vendre 1 unité/)
   await expect(page.getByRole('status')).toContainText('119 en stock')
   await click(page, /Huile d’olive/)
@@ -92,14 +85,14 @@ test('existing unit and case EAN, no carton sale, no overselling', async ({ page
   await page.reload()
   await expect(page.locator('.product b')).toHaveText('1')
   await click(page, 'Ajouter')
-  await upload(page, 'carton')
+  await uploadCode(page, 'carton')
   await page.getByLabel('Cartons reçus').fill('5')
   await click(page, 'Ajouter 120 unités')
   await expect(page.locator('.product b')).toHaveText('121')
   await click(page, 'Vendre')
-  await upload(page, 'carton')
+  await uploadCode(page, 'carton')
   await expect(page.getByRole('alert')).toContainText('Code carton')
-  await upload(page, 'bottle')
+  await uploadCode(page, 'bottle')
   await page.getByLabel('Quantité').fill('122')
   await expect(page.getByRole('alert')).toContainText('Stock insuffisant')
   await page.getByLabel('Quantité').fill('121')
@@ -120,7 +113,7 @@ test('QR, EAN8, UPC, camera fallback and unknown code', async ({ page }) => {
     ['cup', '0012345678905'],
     ['tea', 'DEMO-TEA-250'],
   ]) {
-    await upload(page, file)
+    await uploadCode(page, file)
     await expect(page.locator('.code')).toHaveText(code)
     if (file !== 'tea') await click(page, 'Changer')
   }
@@ -129,9 +122,9 @@ test('QR, EAN8, UPC, camera fallback and unknown code', async ({ page }) => {
   await page.getByLabel('Prix unitaire (€)').fill('4')
   await click(page, 'Ajouter 42 unités')
   await click(page, 'Vendre')
-  await upload(page, 'mini')
+  await uploadCode(page, 'mini')
   await expect(page.getByRole('alert')).toContainText('Code inconnu')
-  await upload(page, 'tea')
+  await uploadCode(page, 'tea')
   await click(page, /Vendre 1 unité/)
   await expect(page.locator('.product b')).toHaveText('41')
 })

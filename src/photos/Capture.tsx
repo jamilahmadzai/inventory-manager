@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, ScanLine, ImagePlus } from 'lucide-react'
-import type { Text } from './shared.tsx'
-import { captureFrame, readImage, type Input } from './photos.ts'
+import type { Text } from '../ui.tsx'
+import { captureFrame, readImage, type Input } from './camera.ts'
 import { CameraPreview, type CameraMode, type CameraProblem } from './CameraPreview.tsx'
 
 export function Capture({

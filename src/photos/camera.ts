@@ -1,4 +1,4 @@
-import { gridSide } from './limits.ts'
+import { gridSide } from '../limits.ts'
 
 export type Input = { code?: string; photo?: string; signature?: number[] }
 

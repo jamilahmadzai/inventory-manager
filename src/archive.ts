@@ -1,15 +1,15 @@
 import { limits } from './limits.ts'
+import type { Member, StockItem } from './inventory.ts'
+
 // The same binary format is read by the phone and the isolated Node restore tool.
 // V1: magic, salt, nonce, AES-GCM ciphertext including the authentication tag.
 // Plaintext: catalog byte length, UTF-8 catalog, then separate JPEGs in product order.
-import type { Member, Product } from './inventory.ts'
-
 export type Catalog = {
   shop: { name: string; revision: string }
   members: (Member & { active: boolean })[]
   products: {
     id: string
-    details: Omit<Product, 'id' | 'history' | 'salesDays' | 'count' | 'cents' | 'photo'>
+    details: Omit<StockItem, 'id' | 'count' | 'cents' | 'photo'>
     count: string
     cents: string
     digest: string | null
@@ -37,7 +37,7 @@ const utf8 = new TextEncoder()
 const magic = utf8.encode('IMBK0001')
 export const maxBytes = 64 * 1024 * 1024
 const headerLength = magic.length + 16 + 12
-export async function digest(data: Bytes) {
+async function digest(data: Bytes) {
   const hash = await crypto.subtle.digest('SHA-256', data)
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('')
 }

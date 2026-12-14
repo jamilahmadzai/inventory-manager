@@ -1,21 +1,16 @@
-import { limits } from './limits.ts'
-import { Feedback } from './Feedback.tsx'
+import { limits } from '../limits.ts'
+import { Feedback, type Text, type UI } from '../ui.tsx'
 import { useEffect, useState } from 'react'
-import { api, validMovement } from './store.ts'
+import { api, validMovement } from '../store.ts'
 import { ChevronDown, Undo2 } from 'lucide-react'
-import { errorCode, money, type Adjustment, type Movement, type Product } from './inventory.ts'
-import type { Text, UI } from './shared.tsx'
+import { errorCode, money, type Adjustment, type Movement, type Product } from '../inventory.ts'
+import { reverseLabel } from '../navigation.ts'
 
 function label(m: Movement, t: Text) {
   if (m.kind === 'price') return t('Prix', 'Price')
   if (m.reverses) return t('Annulation', 'Reversal')
   if (m.kind === 'correction') return t('Correction', 'Correction')
   return m.delta > 0 ? t('Ajouté', 'Added') : t('Vendu', 'Sold')
-}
-export function reverseLabel(m: Movement, t: Text) {
-  if (m.kind === 'sell') return t('Annuler la vente', 'Reverse sale')
-  if (m.kind === 'receive') return t('Annuler la réception', 'Reverse delivery')
-  return t('Annuler la correction', 'Reverse correction')
 }
 function signed(n: number) {
   return (n > 0 ? '+' : '') + n

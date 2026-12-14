@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 // Explicit order for both local databases and the fresh hosted installer.
 // Existing hosted databases are upgraded separately as described in docs/deploy.md.
 export const migrations = [
@@ -9,3 +11,7 @@ export const migrations = [
   '006_storage.sql',
   '007_inventory_reads.sql',
 ] as const
+
+export function readSql(file: (typeof migrations)[number] | 'cloud.sql') {
+  return readFileSync(new URL('./sql/' + file, import.meta.url), 'utf8')
+}

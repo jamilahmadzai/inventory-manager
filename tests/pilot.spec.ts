@@ -1,5 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { click, test, expect, post, user, switchHomeToEnglish, openAccount } from './local.ts'
+import {
+  screenshot,
+  receipt,
+  click,
+  test,
+  expect,
+  post,
+  user,
+  switchHomeToEnglish,
+  openAccount,
+} from './local.ts'
 
 const manifest = '/manifest.webmanifest'
 const files = [
@@ -10,18 +20,12 @@ const files = [
   '/inventory-maskable.png',
   '/inventory.svg',
 ]
-const receipt = (name: string) => ({
-  key: randomUUID(),
-  mode: 'receive',
-  target: { create: { name, cents: 650 } },
-  quantity: 120,
-})
 test('installation metadata stays private through sign in, launch, revocation and sign out', async ({
   page,
   browser,
   baseURL,
   browserName,
-}, info) => {
+}) => {
   const url = baseURL!
   const account = user('helper')
   const team = await (
@@ -89,7 +93,7 @@ test('installation metadata stays private through sign in, launch, revocation an
     await phone.getByText('Install on phone').click()
     await expect(phone.locator('.install')).toContainText('Add to Home Screen')
     await expect(phone.locator('.install')).toContainText('Install and create shortcut')
-    await phone.locator('.install').screenshot({ path: '.cache/' + info.project.name + '-install.png' })
+    await screenshot(phone.locator('.install'), 'install')
     await click(phone, 'Passer en français')
     await expect(phone.locator('.install')).toContainText('Sur l’écran d’accueil')
     await expect(phone.locator('.install')).toContainText('Installer et créer un raccourci')

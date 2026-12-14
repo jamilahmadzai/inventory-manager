@@ -1,4 +1,4 @@
-import type { Product } from './inventory.ts'
+import type { Product } from '../inventory.ts'
 
 export type Period = 'day' | 'week' | 'month'
 

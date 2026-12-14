@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { subject } from '../src/focus.ts'
+import { subject } from '../src/photos/focus.ts'
 import {
   surface,
   commonPrint,
@@ -9,12 +9,8 @@ import {
   foreground,
   tone,
   palette,
-  shortlist,
-  refine,
-  candidates,
-  withLabel,
-  strongMatch,
-} from '../src/matching.ts'
+} from '../src/photos/colour.ts'
+import { shortlist, refine, candidates, withLabel, strongMatch } from '../src/photos/matching.ts'
 
 test('flat colours cannot identify a product, even when the reference is the same colour', () => {
   const red = Array.from({ length: 100 }, () => [240, 15, 20]).flat()

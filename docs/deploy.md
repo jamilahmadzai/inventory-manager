@@ -11,7 +11,7 @@ Use a new, empty Supabase project in an EU region and a Cloudflare Pages project
 
 ## Upgrade an existing database from migration 006 to 007
 
-For a project already running migrations 001 through 006, use only [007_inventory_reads.sql](../server/007_inventory_reads.sql) for this update. The new installer already includes it for empty projects. The local server applies outstanding migrations automatically. When adding a numbered SQL file, register it in [the migration list](../server/migrations.ts) for local databases and new hosted installations. Document the upgrade for existing hosted databases separately.
+For a project already running migrations 001 through 006, use only [007_inventory_reads.sql](../server/sql/007_inventory_reads.sql) for this update. The new installer already includes it for empty projects. The local server applies outstanding migrations automatically. Add numbered SQL files to [server/sql](../server/sql) and register them in [the migration list](../server/migrations.ts) for local databases and new hosted installations. Document the upgrade for existing hosted databases separately.
 
 1. Verify a fresh backup and schedule the update when the team is idle. Index creation can briefly block writes.
 2. Run migration 007 once in a single transaction with the search path set to `public, pg_catalog`. Confirm that `products_changed`, `product_sales` and `pending_expiry` exist and that an inactive account still cannot read stock or history. Resolve any error before releasing the app.

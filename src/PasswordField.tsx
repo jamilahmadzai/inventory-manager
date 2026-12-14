@@ -1,7 +1,7 @@
 import { limits } from './limits.ts'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import type { Text } from './shared.tsx'
+import type { Text } from './ui.tsx'
 
 export function PasswordField({
   label,

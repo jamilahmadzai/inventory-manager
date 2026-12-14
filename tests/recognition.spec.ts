@@ -1,4 +1,4 @@
-import { test, expect, click, switchHomeToEnglish } from './local.ts'
+import { screenshot, test, expect, click, switchHomeToEnglish } from './local.ts'
 import type { Page } from '@playwright/test'
 
 async function shot(page: Page, colour: string, name = '', shifted = false) {
@@ -119,7 +119,7 @@ test('a camera close-up with no words matches the wrapper as well as the shared 
 
 test('small wrappers against different backgrounds stay selectable without a label reader', async ({
   page,
-}, info) => {
+}) => {
   await page.goto('/')
   await switchHomeToEnglish(page)
   const wrappers = [
@@ -137,7 +137,7 @@ test('small wrappers against different backgrounds stay selectable without a lab
   for (const [name, colour] of wrappers) {
     await shot(page, colour, '', true)
     await expect(page.getByText(/Reading label|Comparing products/)).toHaveCount(0, { timeout: 15000 })
-    await page.screenshot({ path: '.cache/' + info.project.name + '-' + name + '.png', fullPage: true })
+    await screenshot(page, name, { fullPage: true })
     await expect(page.locator('.product strong').first()).toHaveText(name)
     await click(page, 'None of these')
   }
@@ -148,7 +148,7 @@ test('small wrappers against different backgrounds stay selectable without a lab
 test('local label reading finds an unpictured item, with manual sale confirmation and a safe fallback', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   await page.goto('/')
   await switchHomeToEnglish(page)
   await click(page, 'Add')
@@ -164,7 +164,7 @@ test('local label reading finds an unpictured item, with manual sale confirmatio
   await shot(page, '#ffffff', 'CAFE ROYAL')
   await expect(page.locator('.similarity')).toHaveText('Name on label', { timeout: 15000 })
   await expect(page.locator('.product strong')).toHaveText('Café Royal')
-  await page.screenshot({ path: '.cache/' + info.project.name + '-label.png', fullPage: true })
+  await screenshot(page, 'label', { fullPage: true })
   await click(page, /Café Royal/)
   await expect(page.locator('.balance b')).toHaveText('5')
   expect(requests).toEqual([])

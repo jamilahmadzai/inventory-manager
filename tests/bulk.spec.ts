@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { click, test, expect, post, user, switchHomeToEnglish } from './local.ts'
+import { screenshot, click, test, expect, post, user, switchHomeToEnglish } from './local.ts'
 
 async function seed(page: Page, url: string) {
   const key = randomUUID()
@@ -21,10 +21,10 @@ async function open(page: Page) {
 test('bulk removal and addition each create one correction, with guardrails and bilingual preview', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   await seed(page, baseURL!)
   await open(page)
-  await page.screenshot({ path: '.cache/' + info.project.name + '-bulk-details.png', fullPage: true })
+  await screenshot(page, 'bulk-details', { fullPage: true })
   await page.locator('.manage-product summary').click()
   await click(page, 'Bulk remove')
   const qty = page.getByLabel('Units to remove')
@@ -46,7 +46,7 @@ test('bulk removal and addition each create one correction, with guardrails and 
   await expect(page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).resolves.toBe(
     true,
   )
-  await page.screenshot({ path: '.cache/' + info.project.name + '-bulk-remove.png', fullPage: true })
+  await screenshot(page, 'bulk-remove', { fullPage: true })
   await click(page, 'Remove 100 units')
   await expect(page.locator('.movement b')).toHaveText(['100', '200'])
   await expect(page.locator('.movement').first()).toContainText('Correction · -100')
@@ -139,7 +139,7 @@ test('Manager reviews a concurrent Staff sale, Staff cannot manually adjust, and
 test('history distinguishes stock corrections from sales in both languages', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const id = await seed(page, baseURL!)
   const change = async (path: string, body: object) => {
     const res = await post(page.request, baseURL!, path, { key: randomUUID(), ...body })
@@ -188,11 +188,7 @@ test('history distinguishes stock corrections from sales in both languages', asy
   for (const i of [1, 2, 5]) await expect(labels.nth(i)).toHaveCSS('color', 'rgb(19, 115, 60)')
   for (const i of [3, 4]) await expect(labels.nth(i)).toHaveCSS('color', 'rgb(180, 35, 44)')
   await expect(labels.first()).toHaveCSS('color', 'rgb(20, 43, 40)')
-  await page.screenshot({
-    path: '.cache/' + info.project.name + '-history.png',
-    fullPage: true,
-    animations: 'disabled',
-  })
+  await screenshot(page, 'history', { fullPage: true })
   await click(page, 'Passer en français')
   await expect(page.getByRole('button', { name: 'Ajouter', exact: true })).toBeVisible()
   await expect(page.getByText('Motif · Damaged')).toBeVisible()
@@ -206,11 +202,7 @@ test('history distinguishes stock corrections from sales in both languages', asy
     'Ajouté · +200',
   ])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({
-    path: '.cache/' + info.project.name + '-history-fr.png',
-    fullPage: true,
-    animations: 'disabled',
-  })
+  await screenshot(page, 'history-fr', { fullPage: true })
 })
 
 test('a delayed correction reply cannot hide a newer sale in product details', async ({

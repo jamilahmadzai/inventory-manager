@@ -1,9 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { test, expect, post, user, openAccount, switchHomeToEnglish } from './local.ts'
+import {
+  screenshot,
+  button,
+  test,
+  expect,
+  post,
+  user,
+  openAccount,
+  switchHomeToEnglish,
+} from './local.ts'
 
-const button = (page: Page, name: string | RegExp) =>
-  page.getByRole('button', { name, exact: typeof name === 'string' })
 async function seed(page: Page, url: string) {
   const key = randomUUID()
   const res = await post(page.request, url, 'stock', {
@@ -29,7 +36,7 @@ async function balance(page: Page) {
 test('failed first sync has a retry, invalid refresh keeps the last stock, retry loads missed changes', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const id = await seed(page, baseURL!)
   await page.route('**/api/inventory', (route) => route.fulfill({ status: 503, body: 'Unavailable' }))
   await page.goto('/')
@@ -47,10 +54,7 @@ test('failed first sync has a retry, invalid refresh keeps the last stock, retry
   await expect(page.getByRole('alert')).toContainText('Changes paused')
   await expect(page.locator('.product b')).toHaveText('10')
   await expect(button(page, 'Sell')).toBeDisabled()
-  await page.screenshot({
-    path: '.cache/' + info.project.name + '-sync-error.png',
-    animations: 'disabled',
-  })
+  await screenshot(page, 'sync-error')
   await post(page.request, baseURL!, 'stock', {
     mode: 'sell',
     key: randomUUID(),

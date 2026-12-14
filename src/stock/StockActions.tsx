@@ -1,6 +1,6 @@
 import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react'
-import type { Mode } from './inventory.ts'
-import type { Text } from './shared.tsx'
+import type { Mode } from '../inventory.ts'
+import type { Text } from '../ui.tsx'
 
 export function StockActions({
   disabled,

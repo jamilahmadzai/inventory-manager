@@ -1,22 +1,15 @@
-import { limits } from './limits.ts'
-import { PasswordField } from './PasswordField.tsx'
+import { limits } from '../limits.ts'
+import { PasswordField } from '../PasswordField.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Install, type useInstall } from './Install.tsx'
 import { Backup } from './Backup.tsx'
 import { Dashboard } from './Dashboard.tsx'
 import { Check, KeyRound, LogOut, Settings, TrendingUp, UserRound, UserRoundPlus } from 'lucide-react'
-import { api, signOut, sync, type Snapshot } from './store.ts'
-import { errorCode, type Member, type Product, type Role } from './inventory.ts'
-import { Feedback, Skeleton } from './Feedback.tsx'
-import type { Text, UI } from './shared.tsx'
+import { api, signOut, sync, type Snapshot } from '../store.ts'
+import { errorCode, type Member, type Product, type Role } from '../inventory.ts'
+import { Feedback, Skeleton, type UI } from '../ui.tsx'
+import { roleLabel } from '../navigation.ts'
 
-export function roleLabel(role: Role, t: Text) {
-  return {
-    admin: t('Administrateur', 'Admin'),
-    manager: t('Responsable', 'Manager'),
-    staff: t('Employé', 'Staff'),
-  }[role]
-}
 type Account = Member & { active: boolean }
 function fields(e: FormEvent<HTMLFormElement>) {
   e.preventDefault()

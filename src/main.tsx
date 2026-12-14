@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronLeft, RefreshCw } from 'lucide-react'
 import {
   InventoryError,
@@ -6,135 +6,48 @@ import {
   type Member,
   type Adjustment,
   canAmend,
-  type Language,
   type Change,
   type ReferenceChange,
 } from './inventory.ts'
-import { sync, readLanguage, saveLanguage, type Snapshot } from './store.ts'
-import { useInstall } from './Install.tsx'
-import { Skeleton } from './Feedback.tsx'
-import { AccountMenu } from './AccountMenu.tsx'
-import { Team } from './Team.tsx'
-import { Amend } from './Amend.tsx'
-import { Identify } from './Identify.tsx'
-import { Reference } from './Reference.tsx'
-import { loadHistory, Reverse } from './History.tsx'
-import { Entry } from './Entry.tsx'
-import { Home, initialFilters, Confirmation, type StockNotice } from './Home.tsx'
-import { ProductDetails } from './ProductDetails.tsx'
+import { sync, type Snapshot } from './store.ts'
+import { useInstall } from './settings/Install.tsx'
+import { Skeleton, LanguageButton, type UI } from './ui.tsx'
+import { AccountMenu } from './settings/AccountMenu.tsx'
+import { Team } from './settings/Team.tsx'
+import { Amend } from './stock/Amend.tsx'
+import { Identify } from './stock/Identify.tsx'
+import { Reference } from './stock/Reference.tsx'
+import { loadHistory, Reverse } from './stock/History.tsx'
+import { Entry } from './stock/Entry.tsx'
+import { Home, initialFilters, Confirmation } from './stock/Home.tsx'
+import { ProductDetails } from './stock/ProductDetails.tsx'
 import { useInventorySync } from './useInventorySync.ts'
-import { screenTitle, type Screen } from './navigation.ts'
-import type { Text } from './shared.tsx'
+import { screenTitle, useNavigation } from './navigation.ts'
 import { Recovery } from './Recovery.tsx'
 import { unfinished, prepareChange, forget, type Receipt } from './requests.ts'
-import './styles.css'
 
-function hasDraft() {
-  if (document.querySelector('[data-dirty="true"]')) return true
-  return Array.from(document.querySelectorAll<HTMLInputElement>('.team form input')).some((field) =>
-    field.type === 'radio' || field.type === 'checkbox'
-      ? field.checked !== field.defaultChecked
-      : field.value !== field.defaultValue,
-  )
-}
-
-export default function App({ initialUser, recovered }: { initialUser: Member; recovered?: boolean }) {
+export default function App({
+  initialUser,
+  recovered,
+  switchLanguage,
+  ...ui
+}: UI & { initialUser: Member; recovered?: boolean; switchLanguage: () => void }) {
+  const { lang, t } = ui
   const installation = useInstall()
   const { user, shop, items, lastSync, issue, refreshing, retry, refresh, latest } =
     useInventorySync(initialUser)
-  const [lang, setLang] = useState<Language>(readLanguage)
-  const t: Text = (fr, en) => (lang === 'fr' ? fr : en)
-  const ui = { lang, t }
-  const switchLanguage = () => setLang(lang === 'fr' ? 'en' : 'fr')
   const ready = !!lastSync
   const syncTime = lastSync?.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB', {
     timeStyle: 'medium',
   })
-  const [screen, setScreen] = useState<Screen>({ page: 'home' })
   const [filters, setFilters] = useState(initialFilters)
-  const [notice, setNotice] = useState<StockNotice>()
-  const listScroll = useRef(0)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState(() => unfinished(initialUser.id))
   const storageBlocked = pending === null
   const failed = !!issue || storageBlocked
   const writing = useRef(false)
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    document.documentElement.lang = lang
-    document.title = t('Inventaire', 'Inventory') + ' · Pamir Inventory'
-    saveLanguage(lang)
-  }, [lang])
-  // Browser Back otherwise applies the details page's scroll after our list renders.
-  useLayoutEffect(() => {
-    const previous = history.scrollRestoration
-    history.scrollRestoration = 'manual'
-    return () => {
-      history.scrollRestoration = previous
-    }
-  }, [])
-  useLayoutEffect(() => {
-    window.scrollTo(0, screen.page === 'home' ? listScroll.current : 0)
-    if (!document.activeElement?.matches('input[autofocus], .receipt input'))
-      heading.current?.focus({ preventScroll: true })
-  }, [screen.page])
-  function go(next: Screen) {
-    if (screen.page === 'home') listScroll.current = window.scrollY
-    setNotice(undefined)
-    setScreen(next)
-  }
-  function canLeave() {
-    return (
-      !saving &&
-      (!hasDraft() ||
-        window.confirm(t('Abandonner les modifications non enregistrées ?', 'Discard unsaved changes?')))
-    )
-  }
-  function back() {
-    if (!canLeave()) return false
-    if (screen.page === 'reference' || screen.page === 'amend' || screen.page === 'reverse')
-      go({ page: 'details', item: screen.item })
-    else if (screen.page === 'entry' && screen.fromDetails && screen.selection.item)
-      go({ page: 'details', item: screen.selection.item })
-    else {
-      go({ page: 'home' })
-      return true
-    }
-    return false
-  }
-  // One same-document history entry handles phone Back without storing private form data.
-  useEffect(() => {
-    if (screen.page === 'home' || pending) {
-      // Reuse the entry on the next visit. An automatic history.back() here can cancel a reload.
-      if (!history.state?.inventoryPage) return
-      const skipEntry = () => {
-        if (!history.state?.inventoryPage) history.back()
-      }
-      window.addEventListener('popstate', skipEntry, { once: true })
-      return () => window.removeEventListener('popstate', skipEntry)
-    }
-    function arm() {
-      if (!history.state?.inventoryPage) history.pushState({ inventoryPage: true }, '')
-    }
-    arm()
-    function pop() {
-      if (!history.state?.inventoryPage) {
-        if (!back()) arm()
-      }
-    }
-    function unload(event: BeforeUnloadEvent) {
-      if (hasDraft() || saving) {
-        event.preventDefault()
-        event.returnValue = true
-      }
-    }
-    window.addEventListener('popstate', pop)
-    window.addEventListener('beforeunload', unload)
-    return () => {
-      window.removeEventListener('popstate', pop)
-      window.removeEventListener('beforeunload', unload)
-    }
-  }, [screen, saving, lang, pending])
+  const { screen, go, canLeave, back, heading } = useNavigation(t, saving, !!pending)
+
   function confirmed(data: Snapshot, key: string, saved = true, receipt?: Receipt) {
     // Recovery can confirm an earlier save after another member changed the same product.
     const item = data.items?.find((p) =>
@@ -142,20 +55,18 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     )
     if (saved && !item) throw new InventoryError('offline')
     refresh(data)
-    listScroll.current = 0
     setFilters((prev) => ({ ...initialFilters, sort: prev.sort }))
     forget(user.id, key)
     if (pending) setPending(unfinished(user.id))
     const event = receipt ?? item?.history[0]
     if (item && (event?.kind === 'price' || event?.kind === 'correction'))
-      go({ page: 'details', item, updated: true, reversed: !!event.reverses })
+      go({ page: 'details', item, updated: true, reversed: !!event.reverses }, true)
     else {
       // The receipt belongs to this transaction even if another employee changes stock.
-      setNotice(
+      const notice =
         item && event
           ? { name: item.name, delta: event.delta, balance: event.balance, totalCents: event.totalCents }
-          : undefined,
-      )
+          : undefined
       const previousCode =
         screen.page === 'entry' &&
         event?.kind === 'sell' &&
@@ -163,7 +74,12 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         data.items?.some((p) => !p.archived && p.count > 0)
           ? screen.selection.scannedCode
           : undefined
-      setScreen(previousCode ? { page: 'identify', mode: 'sell', previousCode } : { page: 'home' })
+      go(
+        previousCode
+          ? { page: 'identify', mode: 'sell', previousCode, notice }
+          : { page: 'home', notice },
+        true,
+      )
     }
   }
   async function withSaveLock(write: () => Promise<void>) {
@@ -207,12 +123,12 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     if (screen.page === 'entry') {
       if (!screen.selection.item || item.referenceVersion !== screen.selection.item.referenceVersion)
         throw new InventoryError('reference')
-      setScreen({ ...screen, selection: { ...screen.selection, item } })
-    } else if (screen.page === 'amend') setScreen({ ...screen, item })
+      go({ ...screen, selection: { ...screen.selection, item } })
+    } else if (screen.page === 'amend') go({ ...screen, item })
     else if (screen.page === 'reverse') {
       // The original may already have been reversed several changes ago.
       const original = await loadHistory(item.id, screen.event.key)
-      setScreen({ ...screen, item, event: original.history[0] })
+      go({ ...screen, item, event: original.history[0] })
     }
   }
   const manage = canAmend(user.role)
@@ -235,14 +151,13 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
       go({ page: 'details', item: updated, updated: true })
     })
   }
+  const editor = { ...ui, save, saving, offline: failed }
   if (pending)
     return (
       <main>
         <header>
           <h1>{t('Vérifier la demande', 'Check request')}</h1>
-          <button className="lang" onClick={switchLanguage}>
-            {t('EN', 'FR')}
-          </button>
+          <LanguageButton t={t} onClick={switchLanguage} />
         </header>
         <Recovery
           key={pending}
@@ -258,13 +173,12 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   return (
     <main key={screen.page} className={screen.page === 'details' ? 'details-page screen' : 'screen'}>
       <header>
-        {screen.page !== 'home' && (
+        {screen.page === 'home' ? (
+          <img className="brand" src="/inventory.svg" alt="" width="44" height="44" />
+        ) : (
           <button className="icon" disabled={saving} aria-label={t('Retour', 'Back')} onClick={back}>
             <ChevronLeft />
           </button>
-        )}
-        {screen.page === 'home' && (
-          <img className="brand" src="/inventory.svg" alt="" width="44" height="44" />
         )}
         <h1 className={screen.page === 'home' ? 'large' : ''} tabIndex={-1} ref={heading}>
           {screenTitle(screen, user.role, t)}
@@ -281,13 +195,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             switchLanguage={switchLanguage}
           />
         ) : (
-          <button
-            className="lang"
-            aria-label={t('Switch to English', 'Passer en français')}
-            onClick={switchLanguage}
-          >
-            {t('EN', 'FR')}
-          </button>
+          <LanguageButton t={t} onClick={switchLanguage} />
         )}
       </header>
       {recovered && (
@@ -339,7 +247,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             items={items}
             filters={filters}
             setFilters={setFilters}
-            notice={failed ? undefined : notice}
+            notice={failed ? undefined : screen.notice}
             go={go}
             disabled={failed || saving}
           />
@@ -348,7 +256,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         ))}
       {screen.page === 'identify' && (
         <>
-          {notice && screen.previousCode && !failed && <Confirmation {...ui} notice={notice} scanning />}
+          {screen.notice && !failed && <Confirmation {...ui} notice={screen.notice} scanning />}
           <Identify
             {...ui}
             previousCode={screen.previousCode}
@@ -366,12 +274,9 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           useExisting={(item, quantity) =>
             go({ page: 'entry', mode: 'receive', selection: { item, quantity } })
           }
-          {...ui}
+          {...editor}
           mode={screen.mode}
           selection={screen.selection}
-          save={save}
-          saving={saving}
-          offline={failed}
           cancel={() => {
             if (canLeave()) go({ page: 'identify', mode: screen.mode })
           }}
@@ -400,40 +305,20 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
           go={go}
         />
       )}
-      {screen.page === 'reverse' &&
-        (manage ? (
-          <Reverse
-            {...ui}
-            item={screen.item}
-            event={screen.event}
-            save={save}
-            saving={saving}
-            offline={failed}
-          />
-        ) : (
-          <p role="alert">{t('Accès refusé.', 'Access denied.')}</p>
-        ))}
-      {screen.page === 'amend' &&
-        (manage ? (
-          <Amend
-            bulk={screen.bulk}
-            item={screen.item}
-            {...ui}
-            save={save}
-            saving={saving}
-            offline={failed}
-          />
-        ) : (
-          <p role="alert">{t('Accès refusé.', 'Access denied.')}</p>
-        ))}
+      {(screen.page === 'reverse' || screen.page === 'amend') && !manage && (
+        <p role="alert">{t('Accès refusé.', 'Access denied.')}</p>
+      )}
+      {screen.page === 'reverse' && manage && (
+        <Reverse {...editor} item={screen.item} event={screen.event} />
+      )}
+      {screen.page === 'amend' && manage && <Amend {...editor} item={screen.item} bulk={screen.bulk} />}
       {screen.page === 'team' && (
         <Team
           items={ready ? items : undefined}
-          lang={lang}
+          {...ui}
           offline={!!issue}
           installation={installation}
           user={user}
-          t={t}
           shop={shop}
           refresh={refresh}
         />

@@ -1,20 +1,19 @@
-import { limits } from './limits.ts'
+import { limits } from '../limits.ts'
 import { CategoryField } from './Catalogue.tsx'
-import { Feedback } from './Feedback.tsx'
+import { Feedback, type Text } from '../ui.tsx'
 import { useState } from 'react'
-import { useLabel } from './useLabel.ts'
-import { Capture } from './Capture.tsx'
+import { useLabel } from '../photos/useLabel.ts'
+import { Capture } from '../photos/Capture.tsx'
 import {
-  cleanCategory,
+  cleanText,
   codeKey,
   findCode,
   isShared,
-  searchName,
+  findName,
   errorCode,
   type Product,
   type ReferenceChange,
-} from './inventory.ts'
-import type { Text } from './shared.tsx'
+} from '../inventory.ts'
 
 export function Reference({
   item,
@@ -50,10 +49,11 @@ export function Reference({
   const unit = flag ? '' : code.trim()
   const codeChanged = !flag && unit !== (item.code ?? '')
   const renamed = name.trim() !== item.name
-  const categoryChanged = cleanCategory(category) !== (item.category ?? '')
+  const cleanCategory = cleanText(category)
+  const categoryChanged = cleanCategory !== (item.category ?? '')
   const dirty = !!(labelChanged || categoryChanged || photo || flag || codeChanged || renamed || unblock)
   const others = items.filter((p) => p.id !== item.id)
-  const duplicateName = renamed && others.some((p) => searchName(p.name) === searchName(name))
+  const duplicateName = renamed && !!findName(others, name)
   const duplicate =
     !!unit &&
     (codeKey(unit) === codeKey(item.carton?.code) ||
@@ -75,7 +75,7 @@ export function Reference({
       await save({
         id: item.id,
         version: item.referenceVersion ?? 0,
-        category: categoryChanged ? cleanCategory(category) || null : undefined,
+        category: categoryChanged ? cleanCategory || null : undefined,
         name: renamed ? name.trim() : undefined,
         photo,
         labelName: labelChanged || photo ? label.trim() || null : undefined,

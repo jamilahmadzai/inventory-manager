@@ -8,10 +8,10 @@ import {
   Settings,
   UserRound,
 } from 'lucide-react'
-import type { Member } from './inventory.ts'
-import type { Text } from './shared.tsx'
-import { signOut } from './store.ts'
-import { roleLabel } from './Team.tsx'
+import type { Member } from '../inventory.ts'
+import type { Text } from '../ui.tsx'
+import { signOut } from '../store.ts'
+import { roleLabel } from '../navigation.ts'
 
 export function AccountMenu({
   user,

@@ -1,6 +1,6 @@
 import { limits } from './limits.ts'
 import { PasswordField } from './PasswordField.tsx'
-import { Feedback, Skeleton } from './Feedback.tsx'
+import { Feedback, Skeleton, LanguageButton } from './ui.tsx'
 import {
   Component,
   lazy,
@@ -27,6 +27,7 @@ function Access() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const t = (fr: string, en: string) => (lang === 'fr' ? fr : en)
+  const switchLanguage = () => setLang(lang === 'fr' ? 'en' : 'fr')
   async function load() {
     if (loading.current) return
     loading.current = true
@@ -51,8 +52,6 @@ function Access() {
       bindAccount()
       setSession((previous) => ({ setup: false, recovered: previous?.recovered }))
       setError(event.type === 'session-expired' ? 'expired' : '')
-      setLang(readLanguage())
-      document.title = 'Pamir Inventory'
     }
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) {
@@ -74,6 +73,11 @@ function Access() {
     document.documentElement.lang = lang
     saveLanguage(lang)
   }, [lang])
+  useEffect(() => {
+    document.title = session?.user
+      ? t('Inventaire', 'Inventory') + ' · Pamir Inventory'
+      : 'Pamir Inventory'
+  }, [lang, session?.user])
   useEffect(() => {
     if (session || error !== 'offline') return
     window.addEventListener('online', load)
@@ -106,7 +110,13 @@ function Access() {
           </main>
         }
       >
-        <Inventory initialUser={session.user} recovered={session.recovered} />
+        <Inventory
+          initialUser={session.user}
+          recovered={session.recovered}
+          lang={lang}
+          t={t}
+          switchLanguage={switchLanguage}
+        />
       </Suspense>
     )
   return (
@@ -115,13 +125,7 @@ function Access() {
         {session?.recovered && (
           <span className="recovered-label">{t('Copie restaurée', 'Recovered copy')}</span>
         )}
-        <button
-          className="lang"
-          aria-label={t('Switch to English', 'Passer en français')}
-          onClick={() => setLang(lang === 'fr' ? 'en' : 'fr')}
-        >
-          {t('EN', 'FR')}
-        </button>
+        <LanguageButton t={t} onClick={switchLanguage} />
       </header>
       <div className="welcome">
         <span className="symbol">

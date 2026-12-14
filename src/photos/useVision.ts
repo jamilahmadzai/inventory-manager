@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { Product } from './inventory.ts'
-import type { Input } from './photos.ts'
+import type { Product } from '../inventory.ts'
+import type { Input } from './camera.ts'
 import type { Match } from './matching.ts'
 import type { Comparison } from './vision.ts'
 

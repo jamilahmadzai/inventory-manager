@@ -137,14 +137,10 @@ export async function sync(base?: Snapshot, path = 'inventory', body?: unknown):
     throw new InventoryError('offline')
   }
   const rows = updates ?? data.items
-  if (
-    !Array.isArray(rows) ||
-    !rows.every(validProduct) ||
-    new Set(rows.map((p) => p.id)).size !== rows.length
-  )
-    throw new InventoryError('offline')
+  if (!Array.isArray(rows) || !rows.every(validProduct)) throw new InventoryError('offline')
+  const changed = new Set(rows.map((item) => item.id))
+  if (changed.size !== rows.length) throw new InventoryError('offline')
   if (updates === undefined) return data
   if (!base?.items || data.items !== undefined) throw new InventoryError('offline')
-  const changed = new Set(updates.map((item) => item.id))
   return { ...data, items: [...updates, ...base.items.filter((item) => !changed.has(item.id))] }
 }

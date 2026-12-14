@@ -1,9 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
-import { click, test, expect, post, user, uploadPhoto, switchHomeToEnglish } from './local.ts'
-import type { Product } from '../src/inventory.ts'
-const inventory = async (p: Page): Promise<Product[]> =>
-  (await (await p.request.get('/api/inventory')).json()).items
+import {
+  screenshot,
+  inventory,
+  click,
+  test,
+  expect,
+  post,
+  user,
+  uploadPhoto,
+  switchHomeToEnglish,
+} from './local.ts'
 async function member(page: Page, browser: Browser, url: string, role: 'staff' | 'manager') {
   const person = user(role)
   expect((await post(page.request, url, 'team', { action: 'add', ...person, role })).status()).toBe(200)
@@ -36,7 +43,7 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
   page,
   browser,
   baseURL,
-}, info) => {
+}) => {
   test.setTimeout(50000)
   const url = baseURL!
   const staff = await member(page, browser, url, 'staff')
@@ -94,7 +101,7 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
     await manager.getByLabel('Reason for reversal').fill('Accidental sale')
     await click(manager, 'Passer en français')
     await expect(manager.getByLabel('Motif de l’annulation')).toHaveValue('Accidental sale')
-    await manager.screenshot({ path: '.cache/' + info.project.name + '-reverse.png', fullPage: true })
+    await screenshot(manager, 'reverse', { fullPage: true })
     await click(manager, /Confirmer l’annulation/)
     await expect(manager.getByRole('status')).toHaveText('Annulation enregistrée')
     await click(manager, 'Switch to English')
@@ -119,7 +126,7 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
         ),
       ).toBe(true)
     }
-    await manager.screenshot({ path: '.cache/' + info.project.name + '-linked.png', fullPage: true })
+    await screenshot(manager, 'linked', { fullPage: true })
     const [item] = await inventory(manager)
     expect(item.history[0].reverses).toBe(item.history[2].key)
     expect(item.history[0].actor).toBe('manager')
