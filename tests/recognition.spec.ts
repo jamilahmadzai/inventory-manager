@@ -67,7 +67,7 @@ test('small wrappers against different backgrounds stay selectable without a lab
   await click(page, 'Sell')
   for (const [name, colour] of wrappers) {
     await shot(page, colour, '', true)
-    await expect(page.getByText('Reading label…')).toHaveCount(0)
+    await expect(page.getByText(/Reading label|Comparing products/)).toHaveCount(0, { timeout: 15000 })
     await page.screenshot({ path: '.cache/' + info.project.name + '-' + name + '.png', fullPage: true })
     await expect(page.locator('.product strong').first()).toHaveText(name)
     await click(page, 'None of these')
@@ -134,4 +134,106 @@ test('retaking a photo discards the previous label and adding stock still needs 
   await page.getByLabel('Quantité reçue').fill('2')
   await click(page, 'Ajouter 2 unités')
   await expect(page.locator('.product b')).toHaveText('8')
+})
+
+test('the centred wrapper wins when two other flavours are visible and spelling differs', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  const file = page.locator('input[type=file]').last()
+  const photos = await page.evaluate(() => {
+    function draw(green: boolean, others: boolean) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 480
+      canvas.height = 760
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = others ? '#eee8df' : '#474843'
+      ctx.fillRect(0, 0, 480, 760)
+      function packet(y: number, colour: boolean, scale: number) {
+        ctx.save()
+        ctx.translate(240, y)
+        ctx.scale(scale, scale)
+        ctx.fillStyle = colour ? '#5eaf48' : '#efde30'
+        ctx.fillRect(-212, -80, 424, 160)
+        ctx.fillStyle = '#aa1715'
+        ctx.fillRect(-198, -66, 104, 43)
+        ctx.fillStyle = '#fff0bb'
+        ctx.beginPath()
+        ctx.arc(95, 4, 54, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#443928'
+        ctx.fillRect(-115, 10, 140, 12)
+        ctx.restore()
+      }
+      if (others) {
+        packet(90, !green, 1.08)
+        packet(655, !green, 1.06)
+      }
+      packet(others ? 380 : 255, green, others ? 0.82 : 1)
+      return canvas.toDataURL('image/jpeg').split(',')[1]
+    }
+    return [draw(false, false), draw(true, false), draw(true, true), draw(false, true)]
+  })
+  const load = (i: number) =>
+    file.setInputFiles({
+      name: 'packets.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.from(photos[i], 'base64'),
+    })
+  const names = ['Brand cashew', 'Brand pestachio']
+  const requests: string[] = []
+  page.on('request', (req) => {
+    if (req.url().startsWith('http')) requests.push(req.url())
+  })
+  for (const [i, name] of names.entries()) {
+    await click(page, 'Add')
+    await load(i)
+    if (i) {
+      await expect(page.locator('.review')).toBeVisible()
+      await click(page, 'New product')
+    }
+    await save(page, name)
+  }
+  await click(page, 'Sell')
+  for (const [i, name] of [
+    [2, names[1]],
+    [3, names[0]],
+  ] as const) {
+    await load(i)
+    await expect(page.locator('.review')).toBeVisible()
+    await expect(page.getByText(/Reading label|Comparing products/)).toHaveCount(0, { timeout: 15000 })
+    await expect(page.locator('.product strong')).toHaveText([name])
+    await click(page, 'None of these')
+  }
+  expect(requests.some((url) => url.endsWith('.tflite'))).toBe(true)
+  expect(requests.every((url) => new URL(url).origin === new URL(page.url()).origin)).toBe(true)
+  await page.getByLabel('Name or code').fill('Brand pistachio')
+  await expect(page.locator('.product strong')).toHaveText([names[1]])
+  await click(page, 'Back')
+  await expect(page.locator('.product b')).toHaveText(['6', '6'])
+})
+
+test('a blocked model download leaves manual search available without suggesting another flavour', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  await click(page, 'Add')
+  await shot(page, '#e5db39')
+  await save(page, 'Cashew')
+  let blocked = false
+  await page.route('**/*.tflite', (route) => {
+    blocked = true
+    return route.abort()
+  })
+  await click(page, 'Sell')
+  await shot(page, '#7bc850', '', true)
+  await expect(page.getByText('No suggestions')).toBeVisible({ timeout: 15000 })
+  expect(blocked).toBe(true)
+  await expect(page.locator('.product')).toHaveCount(0)
+  await page.getByLabel('Name or code').fill('Cashew')
+  await expect(page.locator('.product strong')).toHaveText('Cashew')
+  await click(page, 'Back')
+  await expect(page.locator('.product b')).toHaveText('6')
 })

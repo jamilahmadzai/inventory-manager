@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run format:check && npm run typecheck && npm test",
     "verify": "npm run check && npm run test:cloud && npm run build && npm run test:browser",
-    "build": "tsc --noEmit && vite build",
-    "build:cloud": "tsc --noEmit && vite build --mode cloud",
+    "build": "tsc --noEmit && vite build && node server/vision.mjs",
+    "build:cloud": "tsc --noEmit && vite build --mode cloud && node server/vision.mjs",
     "test:cloud": "node --experimental-strip-types tests/cloud.mjs",
     "start": "node --experimental-strip-types server/start.ts",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
@@ -25,6 +25,7 @@
     "db:stop": "node --experimental-strip-types server/db.ts stop"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.4.0",
     "@tesseract.js-data/eng": "1.0.0",
     "@zxing/browser": "0.2.1",
     "@zxing/library": "0.23.0",

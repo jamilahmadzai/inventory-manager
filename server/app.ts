@@ -19,6 +19,7 @@ const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
   '.gz': 'application/gzip',
+  '.tflite': 'application/octet-stream',
   '.wasm': 'application/wasm',
   '.txt': 'text/plain',
   '.js': 'text/javascript',

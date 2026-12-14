@@ -11,7 +11,8 @@ import {
   type Product,
 } from './inventory.ts'
 import type { Input } from './photos.ts'
-import { candidates, strongMatch, withLabel } from './matching.ts'
+import { candidates, nearWord, refine, strongMatch, withLabel } from './matching.ts'
+import { useVision } from './useVision.ts'
 import { useLabel } from './useLabel.ts'
 import { Capture } from './Capture.tsx'
 import { ProductRow, type UI, type Selection } from './shared.tsx'
@@ -83,10 +84,18 @@ export function Identify({
   const { reading, label } = useLabel(
     active.length && (!visual.length || visual[0].score < 0.9 || similar) ? photo : undefined,
   )
-  const matches = withLabel(active, visual, label)
+  const { checking, scores } = useVision(photo, active, visual)
+  const matches = checking ? [] : withLabel(active, refine(active, visual, scores), label)
   const weak = matches.findIndex((m) => !m.label && m.score < strongMatch)
+  const exactResults = text ? searchProducts(active, text) : []
+  const terms = searchName(text).split(' ')
   const results = text
-    ? searchProducts(active, text)
+    ? exactResults.length || text.length < 5
+      ? exactResults
+      : active.filter((p) => {
+          const words = searchName(p.name).split(' ')
+          return terms.every((t) => words.some((w) => nearWord(t, w)))
+        })
     : pending?.signature
       ? matches.map((match) => match.p)
       : active
@@ -207,14 +216,14 @@ export function Identify({
           {t('Nouveau produit', 'New product')}
         </button>
       )}
-      {photo && (results.length ? weak !== 0 : !reading) && (
+      {photo && !checking && (results.length ? weak !== 0 : !reading) && (
         <h3>
           {results.length
             ? t('Correspondances possibles', 'Possible matches')
             : t('Aucune suggestion', 'No suggestions')}
         </h3>
       )}
-      {photo && !reading && !results.length && (
+      {photo && !checking && !reading && !results.length && (
         <p>
           {!active.some((item) => item.signature)
             ? t(
@@ -243,7 +252,7 @@ export function Identify({
           />
         </Fragment>
       ))}
-      {pending && !dismissed && (!reading || results.length > 0) && (
+      {pending && !dismissed && !checking && (!reading || results.length > 0) && (
         <button
           className="link"
           disabled={busy}
@@ -256,7 +265,11 @@ export function Identify({
           {t('Aucun de ces produits', 'None of these')}
         </button>
       )}
-      {reading && <p role="status">{t('Lecture de l’étiquette…', 'Reading label…')}</p>}
+      {checking ? (
+        <p role="status">{t('Comparaison des produits…', 'Comparing products…')}</p>
+      ) : (
+        reading && <p role="status">{t('Lecture de l’étiquette…', 'Reading label…')}</p>
+      )}
     </>
   )
 }

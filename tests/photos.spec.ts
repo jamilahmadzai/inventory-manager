@@ -77,6 +77,9 @@ test('photo ranking across five variations plus unknown and blank frames', async
       const start = performance.now()
       await page.locator('input[type=file]').last().setInputFiles(input)
       await page.locator('.review').waitFor()
+      await expect(page.getByText(/Comparaison des produits|Lecture de l’étiquette/)).toHaveCount(0, {
+        timeout: 15000,
+      })
       const results = await page.locator('.product strong').allTextContents()
       runs.push({
         product: file,

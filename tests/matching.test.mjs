@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { candidates, withLabel, strongMatch } from '../src/matching.ts'
+import { subject } from '../src/focus.ts'
+import { palette, shortlist, refine, candidates, withLabel, strongMatch } from '../src/matching.ts'
 
 test('flat colours cannot identify a product, even when the reference is the same colour', () => {
   const red = Array.from({ length: 100 }, () => [240, 15, 20]).flat()
@@ -97,4 +98,64 @@ test('a shadow and a second edge object do not hide a small wrapper or confuse i
     candidates([yellow, green], shot).map((m) => m.p),
     [green],
   )
+})
+
+test('label spelling tolerates misread letters and transpositions but requires the right size and flavour', () => {
+  const green = { name: 'Brand pestachio 200 g' }
+  const other = { name: 'Brand cashew 200 g' }
+  const bigger = { name: 'Brand pestachio 250 g' }
+  const products = [other, bigger, green]
+  for (const label of ['BRAND PISTACHIO 200G', 'Brand pesatchio 200 g', 'Brand pestchio 200 g']) {
+    assert.deepEqual(
+      withLabel(products, [], label).map((m) => m.p),
+      [green],
+    )
+  }
+  assert.deepEqual(withLabel(products, [], 'Brand 200 g'), [])
+})
+
+test('centre colours put a late reference in the shortlist and weak matches need model support', () => {
+  const yellow = Array(100).fill([220, 200, 40]).flat()
+  const green = Array(100).fill([90, 180, 83]).flat()
+  const products = Array.from({ length: 40 }, (_, i) => ({
+    id: String(i),
+    photo: '/photo/' + i,
+    signature: yellow,
+  }))
+  const wanted = { id: '41', photo: '/photo/41', signature: green }
+  const weak = [{ p: products[0], score: 0.61 }]
+  const items = [...products, wanted]
+  const refs = shortlist(items, weak, palette(green, 3))
+  assert.equal(refs.length, 16)
+  assert.ok(refs.includes(wanted))
+  assert.deepEqual(refine(items, weak, new Map()), [])
+  assert.deepEqual(
+    refine(
+      items,
+      weak,
+      new Map([
+        ['0', 0],
+        ['41', 0.71],
+      ]),
+    ).map((m) => m.p),
+    [wanted],
+  )
+})
+
+test('a narrow strip on one side does not join the central packet to the one above it', () => {
+  const pixels = new Uint8ClampedArray(48 * 48 * 4)
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 48; x++) {
+      const colour =
+        y < 14 || y > 34
+          ? [220, 200, 40]
+          : y >= 17 && y < 28
+            ? [90, 180, 83]
+            : x < 2 && y < 17
+              ? [180, 110, 80]
+              : [124, 124, 124]
+      pixels.set([...colour, 255], (y * 48 + x) * 4)
+    }
+  }
+  assert.deepEqual(subject(pixels), { x: 0, y: 17 / 48, w: 1, h: 11 / 48 })
 })

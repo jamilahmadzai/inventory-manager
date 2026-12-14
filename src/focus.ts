@@ -1,0 +1,126 @@
+// Pick a connected object near the middle of the viewfinder. Work at low
+// resolution so small gaps in the print don't split a label into separate items.
+const side = 48
+const cells = side * side
+export type Region = { x: number; y: number; w: number; h: number }
+
+export function subject(data: Uint8ClampedArray): Region | undefined {
+  const mask = new Uint8Array(cells)
+  const rows = new Uint8Array(side)
+  const cols = new Uint8Array(side)
+  const edge: number[] = []
+  for (let i = 0; i < cells; i++) {
+    const [r, g, b] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]]
+    const x = i % side,
+      y = Math.floor(i / side)
+    if (!x || !y || x === side - 1 || y === side - 1) edge.push((r + g + b) / 3)
+    const high = Math.max(r, g, b)
+    if (high - Math.min(r, g, b) > Math.max(34, high * 0.26)) {
+      mask[i] = 1
+      rows[y]++
+      cols[x]++
+    }
+  }
+  // A hand can join two packets. Cut a narrow bridge only between two
+  // broad bands, preserving narrow objects such as bottle necks.
+  function bridges(counts: Uint8Array) {
+    const broad = (count: number) => count >= side / 3
+    const start = counts.findIndex(broad)
+    const end = counts.reduce((last, n, i) => (broad(n) ? i : last), -1)
+    return counts.map((n, i) => Number(i > start && i < end && n < 4))
+  }
+  const horizontal = bridges(rows)
+  const vertical = bridges(cols)
+  // With neutral packaging use brightness contrast against the background.
+  const background = edge.sort((a, b) => a - b)[Math.floor(edge.length / 2)]
+  for (let i = 0; i < cells; i++) {
+    if (mask[i] && (horizontal[Math.floor(i / side)] || vertical[i % side])) {
+      mask[i] = 0
+      continue
+    }
+    const lum = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3
+    if (!mask[i] && Math.abs(lum - background) > 55) mask[i] = 2
+  }
+  let best = 0
+  let result: Region | undefined
+  for (let i = 0; i < cells; i++) {
+    const kind = mask[i]
+    if (!kind) continue
+    const queue = [i]
+    mask[i] = 0
+    let left = side,
+      top = side,
+      right = 0,
+      bottom = 0
+    let nearest = 1
+    for (const cell of queue) {
+      const x = cell % side,
+        y = Math.floor(cell / side)
+      left = Math.min(left, x)
+      top = Math.min(top, y)
+      right = Math.max(right, x + 1)
+      bottom = Math.max(bottom, y + 1)
+      nearest = Math.min(nearest, ((x + 0.5) / side - 0.5) ** 2 + ((y + 0.5) / side - 0.5) ** 2)
+      for (let row = Math.max(0, y - 1); row <= Math.min(side - 1, y + 1); row++) {
+        for (let col = Math.max(0, x - 1); col <= Math.min(side - 1, x + 1); col++) {
+          const j = row * side + col
+          if (mask[j] === kind) {
+            mask[j] = 0
+            queue.push(j)
+          }
+        }
+      }
+    }
+    const w = right - left,
+      h = bottom - top
+    if (queue.length < cells * 0.025 || w < 4 || h < 4 || nearest > 0.08 || w * h > cells * 0.9) continue
+    const dx = (left + right) / 2 / side - 0.5,
+      dy = (top + bottom) / 2 / side - 0.5
+    const score =
+      (Math.sqrt(queue.length) * (kind === 1 ? 1.5 : 1)) / (1 + 80 * nearest + 10 * (dx * dx + dy * dy))
+    if (score > best) {
+      best = score
+      result = { x: left / side, y: top / side, w: w / side, h: h / side }
+    }
+  }
+  return result
+}
+
+export function locate(image: HTMLImageElement) {
+  const thumbnail = document.createElement('canvas')
+  thumbnail.width = thumbnail.height = side
+  const ctx = thumbnail.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(image, 0, 0, side, side)
+  return subject(ctx.getImageData(0, 0, side, side).data)
+}
+
+export function focusedImage(
+  image: HTMLImageElement,
+  area: Region | undefined,
+  margin: number,
+  scale: number,
+) {
+  const { x, y, w, h } = area ?? { x: 0, y: 0, w: 1, h: 1 }
+  const left = Math.max(0, x - margin),
+    top = Math.max(0, y - margin)
+  const width = (Math.min(1, x + w + margin) - left) * image.naturalWidth
+  const height = (Math.min(1, y + h + margin) - top) * image.naturalHeight
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(width * scale))
+  canvas.height = Math.max(1, Math.round(height * scale))
+  canvas
+    .getContext('2d')!
+    .drawImage(
+      image,
+      left * image.naturalWidth,
+      top * image.naturalHeight,
+      width,
+      height,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    )
+  return canvas
+}

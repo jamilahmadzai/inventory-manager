@@ -74,7 +74,7 @@ function colourArea(rgb: number[]): Box | undefined {
 
 // Estimate the background from the perimeter. Work from the stored grid so existing
 // reference photos benefit without fetching every image or changing backup formats.
-export function packageArea(rgb: number[]): Box | undefined {
+function packageArea(rgb: number[]): Box | undefined {
   const colour = colourArea(rgb)
   if (colour) return colour
   const edge = [0, 1, 2].map((channel) => {
@@ -192,7 +192,83 @@ export function candidates(items: Product[], query: number[]): Match[] {
     .slice(0, 3)
 }
 
-// Require complete words. A shared brand or a unit alone cannot pick a flavour or pack size.
+// Hue is independent of brightness. Ignore grey and dark pixels such as shadows.
+export function palette(pixels: ArrayLike<number>, stride: number) {
+  const bins = new Float32Array(12)
+  let weight = 0
+  for (let i = 0; i < pixels.length; i += stride) {
+    const r = pixels[i],
+      g = pixels[i + 1],
+      b = pixels[i + 2]
+    const high = Math.max(r, g, b),
+      spread = high - Math.min(r, g, b)
+    if (spread < Math.max(32, 0.25 * high)) continue
+    const hue = (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 6) / Math.PI + 12
+    const bucket = Math.floor(hue),
+      fraction = hue - bucket
+    bins[bucket % 12] += spread * (1 - fraction)
+    bins[(bucket + 1) % 12] += spread * fraction
+    weight += spread
+  }
+  return weight > (pixels.length / stride) * 8 ? bins.map((n) => n / weight) : null
+}
+
+export function overlap(a: Float32Array | null, b: Float32Array | null) {
+  return a && b ? a.reduce((sum, n, i) => sum + Math.sqrt(n * b[i]), 0) : null
+}
+
+// Rank the whole catalogue without downloading every saved photo. Reserve space
+// for layout matches even when lighting has changed the apparent colour.
+export function shortlist(items: Product[], visual: Match[], colours: Float32Array | null) {
+  const photos = items.filter((p) => p.photo)
+  if (photos.length <= 16) return photos
+  const sorted = photos
+    .map((p) => ({ p, score: p.signature ? (overlap(colours, palette(p.signature, 3)) ?? 0) : 0 }))
+    .sort((a, b) => b.score - a.score)
+  return [
+    ...new Set([...visual.map((m) => m.p).filter((p) => p.photo), ...sorted.map((m) => m.p)]),
+  ].slice(0, 16)
+}
+
+// When the model is unavailable keep only strong visual leads. If a detailed
+// comparison rules out a product, never reintroduce it from the coarse grid.
+export function refine(items: Product[], visual: Match[], scores?: Map<string, number>): Match[] {
+  const fallback = 0.85
+  if (!scores?.size) return visual.filter((m) => m.score >= fallback)
+  const ranked = items
+    .flatMap((p) => {
+      const model = scores.get(p.id)
+      const grid = visual.find((m) => m.p === p)?.score ?? 0
+      if (model === undefined) return grid >= fallback ? [{ p, score: grid }] : []
+      if (model < 0.58) return []
+      const score = Math.max(model, Math.min(grid, model + 0.12))
+      return [{ p, score }]
+    })
+    .sort((a, b) => b.score - a.score)
+  return ranked.filter((m) => m.score >= ranked[0].score - 0.1).slice(0, 3)
+}
+
+// Tolerate one misread letter or a transposition in a long word. Sizes, short
+// words and codes stay exact. Whole words prevent a brand-only match.
+export function nearWord(a: string, b: string) {
+  if (a === b) return true
+  if (
+    Math.min(a.length, b.length) < 5 ||
+    Math.abs(a.length - b.length) > 1 ||
+    !/^\p{L}+$/u.test(a) ||
+    !/^\p{L}+$/u.test(b)
+  )
+    return false
+  if (a.length < b.length) return nearWord(b, a)
+  let first = 0
+  while (a[first] === b[first]) first++
+  if (a.length !== b.length) return b.length >= 6 && a.slice(first + 1) === b.slice(first)
+  if (a.slice(first + 1) === b.slice(first + 1)) return true
+  return (
+    a[first] === b[first + 1] && a[first + 1] === b[first] && a.slice(first + 2) === b.slice(first + 2)
+  )
+}
+
 export function withLabel(items: Product[], visual: Match[], label?: string): Match[] {
   if (!label) return visual
   const words = (s: string) =>
@@ -200,10 +276,13 @@ export function withLabel(items: Product[], visual: Match[], label?: string): Ma
       .replace(/(\d),(\d)/g, '$1.$2')
       .replace(/(\d)\s+(kg|g|l|ml|cl)\b/g, '$1$2')
       .match(/\d+(?:\.\d+)?(?:kg|g|l|ml|cl)?|\p{L}+/gu) ?? []
-  const seen = new Set(words(label))
+  const seen = words(label)
   const found = items.filter((p) => {
     const tokens = words(p.name)
-    return tokens.some((s) => /^\p{L}{4,}$/u.test(s)) && tokens.every((s) => seen.has(s))
+    return (
+      tokens.some((s) => /^\p{L}{4,}$/u.test(s)) &&
+      tokens.every((s) => seen.some((word) => nearWord(word, s)))
+    )
   })
   const named = found.map((p) => ({ p, score: visual.find((v) => v.p === p)?.score ?? 0, label: true }))
   return [...named, ...visual.filter((m) => !found.includes(m.p))].slice(0, 3)
