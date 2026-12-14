@@ -59,6 +59,7 @@ test('admin creates, verifies and restores an independent encrypted copy with st
     target: {
       create: {
         name: 'Sample oil',
+        labelName: 'HUILE PREMIUM',
         category: 'Épicerie',
         code: '0200000000011',
         carton: { code: 'CASE-24', units: 24 },

@@ -1,5 +1,5 @@
 import { gridSide, signatureLength } from './limits.ts'
-import { searchName, type Product } from './inventory.ts'
+import { productNames, searchName, type Product } from './inventory.ts'
 
 // Normalized cross-correlation makes brightness changes less important than label layout.
 function normalizedGrid(rgb: number[]) {
@@ -262,7 +262,11 @@ export function nearWord(a: string, b: string) {
   if (a.length < b.length) return nearWord(b, a)
   let first = 0
   while (a[first] === b[first]) first++
-  if (a.length !== b.length) return b.length >= 6 && a.slice(first + 1) === b.slice(first)
+  if (a.length !== b.length)
+    return (
+      (b.length >= 6 || (first === b.length && (a.endsWith('s') || a[first] === b[first - 1]))) &&
+      a.slice(first + 1) === b.slice(first)
+    )
   if (a.slice(first + 1) === b.slice(first + 1)) return true
   return (
     a[first] === b[first + 1] && a[first + 1] === b[first] && a.slice(first + 2) === b.slice(first + 2)
@@ -271,19 +275,32 @@ export function nearWord(a: string, b: string) {
 
 export function withLabel(items: Product[], visual: Match[], label?: string): Match[] {
   if (!label) return visual
-  const words = (s: string) =>
+  const words = (s: string): string[] =>
     searchName(s)
       .replace(/(\d),(\d)/g, '$1.$2')
       .replace(/(\d)\s+(kg|g|l|ml|cl)\b/g, '$1$2')
       .match(/\d+(?:\.\d+)?(?:kg|g|l|ml|cl)?|\p{L}+/gu) ?? []
   const seen = words(label)
-  const found = items.filter((p) => {
-    const tokens = words(p.name)
-    return (
-      tokens.some((s) => /^\p{L}{4,}$/u.test(s)) &&
-      tokens.every((s) => seen.some((word) => nearWord(word, s)))
-    )
-  })
-  const named = found.map((p) => ({ p, score: visual.find((v) => v.p === p)?.score ?? 0, label: true }))
-  return [...named, ...visual.filter((m) => !found.includes(m.p))].slice(0, 3)
+  // Prefer a complete package name to a shared brand. When names tie, use
+  // visual evidence and keep the choice with the person holding the product.
+  const found = items
+    .flatMap((p) => {
+      const names = productNames(p).map(words)
+      const sizes = names.flat().filter((word) => /^\d+(?:[.,]\d+)?(?:kg|g|l|ml|cl)$/.test(word))
+      if (sizes.some((size) => !seen.includes(size))) return []
+      const matched = names.filter(
+        (tokens) =>
+          tokens.some((s) => /^\p{L}{4,}$/u.test(s)) &&
+          tokens.every((s) => seen.some((word) => nearWord(word, s))),
+      )
+      if (!matched.length) return []
+      const specificity = Math.max(...matched.map((tokens) => tokens.length))
+      const score = visual.find((v) => v.p === p)?.score ?? 0
+      return [{ p, specificity, score, label: true }]
+    })
+    .sort((a, b) => b.specificity - a.specificity || b.score - a.score)
+  const named = found
+    .filter((hit) => hit.specificity === found[0].specificity)
+    .map(({ p, score, label }) => ({ p, score, label }))
+  return [...named, ...visual.filter((m) => !named.some((n) => n.p === m.p))].slice(0, 3)
 }

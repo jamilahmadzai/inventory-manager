@@ -86,6 +86,7 @@ function validProduct(p: Product) {
   return (
     typeof p?.id === 'string' &&
     typeof p.name === 'string' &&
+    (p.labelName === undefined || typeof p.labelName === 'string') &&
     (p.category === undefined || typeof p.category === 'string') &&
     (p.code === undefined || typeof p.code === 'string') &&
     (p.signature === undefined || Array.isArray(p.signature)) &&

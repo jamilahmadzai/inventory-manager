@@ -59,14 +59,21 @@ export function ProductRow({
           {item.category && item.category + ' · '}
           {money(item.cents, lang)} {t('l’unité', 'per item')}
         </small>
-        {labelMatch ? (
-          <small className="similarity">{t('Nom lu sur l’étiquette', 'Name on label')}</small>
-        ) : (
-          similarity !== undefined && (
-            <small className="similarity">
-              {t('Ressemblance', 'Visual similarity')} · {Math.round(similarity * 100)}%
-            </small>
-          )
+        {similarity !== undefined && (
+          <small className="similarity">
+            {labelMatch && (
+              <>
+                {t('Nom lu sur l’étiquette', 'Name on label')}
+                {item.labelName && ' · ' + item.labelName}
+              </>
+            )}
+            {similarity > 0 && (
+              <>
+                {labelMatch && <br />}
+                {t('Ressemblance', 'Visual similarity')} · {Math.round(similarity * 100)}%
+              </>
+            )}
+          </small>
         )}
       </span>
       {item.count ? (

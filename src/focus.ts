@@ -86,7 +86,26 @@ export function subject(data: Uint8ClampedArray): Region | undefined {
   return result
 }
 
-export function locate(image: HTMLImageElement) {
+// A WebKit image shared with the visible preview can report decoded while
+// drawing transparent pixels. Read one opaque JPEG frame for the whole analysis.
+export async function photoFrame(url: string) {
+  const image = new Image()
+  image.decoding = 'sync'
+  image.src = url
+  await image.decode()
+  const frame = document.createElement('canvas')
+  frame.width = image.naturalWidth
+  frame.height = image.naturalHeight
+  const ctx = frame.getContext('2d', { willReadFrequently: true })!
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    ctx.drawImage(image, 0, 0)
+    if (ctx.getImageData(0, 0, 1, 1).data[3] === 255) return frame
+  }
+  throw Error('Empty image frame')
+}
+
+export function locate(image: HTMLCanvasElement) {
   const thumbnail = document.createElement('canvas')
   thumbnail.width = thumbnail.height = side
   const ctx = thumbnail.getContext('2d')!
@@ -96,7 +115,7 @@ export function locate(image: HTMLImageElement) {
 }
 
 export function focusedImage(
-  image: HTMLImageElement,
+  image: HTMLCanvasElement,
   area: Region | undefined,
   margin: number,
   scale: number,
@@ -104,8 +123,8 @@ export function focusedImage(
   const { x, y, w, h } = area ?? { x: 0, y: 0, w: 1, h: 1 }
   const left = Math.max(0, x - margin),
     top = Math.max(0, y - margin)
-  const width = (Math.min(1, x + w + margin) - left) * image.naturalWidth
-  const height = (Math.min(1, y + h + margin) - top) * image.naturalHeight
+  const width = (Math.min(1, x + w + margin) - left) * image.width
+  const height = (Math.min(1, y + h + margin) - top) * image.height
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(width * scale))
   canvas.height = Math.max(1, Math.round(height * scale))
@@ -113,8 +132,8 @@ export function focusedImage(
     .getContext('2d')!
     .drawImage(
       image,
-      left * image.naturalWidth,
-      top * image.naturalHeight,
+      left * image.width,
+      top * image.height,
       width,
       height,
       0,

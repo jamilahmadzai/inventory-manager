@@ -237,3 +237,43 @@ test('a blocked model download leaves manual search available without suggesting
   await click(page, 'Back')
   await expect(page.locator('.product b')).toHaveText('6')
 })
+
+test('the printed name follows the reference while the staff name survives a reload and sale', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  const product = async () => (await (await page.request.get('/api/inventory')).json()).items[0]
+  await click(page, 'Add')
+  await shot(page, '#ffffff', 'CAFE ROYAL')
+  await save(page, 'Morning jar')
+  await expect(page.locator('.product b')).toHaveText('6')
+  expect(await product()).toMatchObject({ name: 'Morning jar', labelName: 'CAFE ROYAL', count: 6 })
+  await page.reload()
+  await page.getByLabel('Search').fill('café royal')
+  await expect(page.locator('.product strong')).toHaveText('Morning jar')
+  await click(page, 'Sell')
+  await shot(page, '#ffffff', 'CAFE ROYAL', true)
+  await expect(page.locator('.similarity')).toContainText('Name on label · CAFE ROYAL', {
+    timeout: 15000,
+  })
+  await click(page, /Morning jar/)
+  await expect(page.locator('.balance b')).toHaveText('5')
+  expect((await product()).count).toBe(6)
+  await click(page, /Sell 1 unit/)
+  await expect(page.locator('.product b')).toHaveText('5')
+  await click(page, /Morning jar/)
+  await page.locator('.manage-product summary').click()
+  await click(page, 'Edit product')
+  await expect(page.getByLabel('Name on the package')).toHaveValue('CAFE ROYAL')
+  await shot(page, '#ffffff', 'GREEN TEA')
+  await expect(page.getByLabel('Name on the package')).toHaveValue('GREEN TEA', { timeout: 12000 })
+  await click(page, 'Save changes')
+  await expect(page.getByText('Product updated')).toBeVisible()
+  expect(await product()).toMatchObject({ name: 'Morning jar', labelName: 'GREEN TEA', count: 5 })
+  await click(page, 'Back')
+  await page.getByLabel('Search').fill('CAFE ROYAL')
+  await expect(page.locator('.product')).toHaveCount(0)
+  await page.getByLabel('Search').fill('Morning jar')
+  await expect(page.locator('.product strong')).toHaveText('Morning jar')
+})

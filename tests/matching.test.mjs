@@ -159,3 +159,26 @@ test('a narrow strip on one side does not join the central packet to the one abo
   }
   assert.deepEqual(subject(pixels), { x: 0, y: 17 / 48, w: 1, h: 11 / 48 })
 })
+
+test('staff and printed names both identify a product without duplicating it or skipping a size', () => {
+  const item = { name: 'House coffe', labelName: 'ROAST GOLD' }
+  for (const label of ['ROAST GOLD', 'HOUSE COFFEE', 'HOUSE COFFE ROAST GOLD']) {
+    assert.deepEqual(withLabel([item], [{ p: item, score: 0.7 }], label), [
+      { p: item, score: 0.7, label: true },
+    ])
+  }
+  assert.deepEqual(withLabel([{ ...item, name: 'Small 200 g' }], [], 'ROAST GOLD 500g'), [])
+})
+
+test('a full printed name outranks a brand shared across variants', () => {
+  const plain = { name: 'House blend', labelName: 'BRAND' }
+  const special = { name: 'Special blend', labelName: 'BRAND EXTRA' }
+  assert.deepEqual(
+    withLabel([plain, special], [], 'BRAND EXTRA').map((m) => m.p),
+    [special],
+  )
+  assert.deepEqual(
+    withLabel([{ name: 'Morning jar', labelName: 'BRAND EXTRA 50 g' }], [], 'Morning jar 100 g'),
+    [],
+  )
+})

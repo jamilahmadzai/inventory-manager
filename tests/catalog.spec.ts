@@ -293,6 +293,7 @@ test('catalogue edits require an admin or manager on the server', async ({ page,
     const edit = (body: object) => post(other.request, url, 'reference', { id, version: 0, ...body })
     for (const body of [
       { name: 'Test' },
+      { labelName: 'New label' },
       { linkCode: null },
       { carton: null },
       { archived: true },

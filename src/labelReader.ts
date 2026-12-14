@@ -1,7 +1,10 @@
-import { createOCREngine, supportsFastBuild } from 'tesseract-wasm'
+import { createOCREngine, supportsFastBuild, type OCREngine } from 'tesseract-wasm'
 import fast from '../node_modules/tesseract-wasm/dist/tesseract-core.wasm?url'
 import core from '../node_modules/tesseract-wasm/dist/tesseract-core-fallback.wasm?url'
 import model from '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url'
+import { lines, lineImage } from './lettering.ts'
+import { limits } from './limits.ts'
+import type { Region } from './focus.ts'
 
 async function read(url: string) {
   const response = await fetch(url)
@@ -9,7 +12,49 @@ async function read(url: string) {
   return response.body
 }
 
-self.onmessage = async ({ data }: MessageEvent<ImageData>) => {
+function recognize(engine: OCREngine, original: ImageData, focused: ImageData, area?: Region) {
+  engine.setVariable('tessedit_pageseg_mode', '11')
+  engine.loadImage(focused)
+  const words = engine.getTextBoxes('word')
+  const good = words.filter((w) => w.confidence >= 0.8 && /^[\p{L}\d][\p{L}\d'’-]*$/u.test(w.text))
+  const height = Math.max(0, ...good.map((w) => w.rect.bottom - w.rect.top))
+  const prominent = good.filter((w) => w.rect.bottom - w.rect.top >= height * 0.48).map((w) => w.text)
+  // Prefer prominent lines close to the same subject as the visual matcher.
+  const groups = [false, true]
+    .flatMap((invert) =>
+      lines(original, invert).map((group) => {
+        const first = group[0],
+          last = group[group.length - 1]
+        const x = (first.l + last.r) / 2 / original.width,
+          y = (first.t + last.b) / 2 / original.height
+        const inside =
+          !area || (x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h)
+        const priority = (last.r - first.l) / (1 + 16 * ((x - 0.5) ** 2 + (y - 0.5) ** 2))
+        return { group, invert, x, y, inside, priority }
+      }),
+    )
+    .filter((a) => a.inside && Math.abs(a.x - 0.5) < 0.31 && Math.abs(a.y - 0.5) < 0.32)
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, 5)
+    .sort((a, b) => a.y - b.y)
+  const name = new Set<string>()
+  for (const { group, invert } of groups) {
+    const line = lineImage(original, group, invert)
+    if (!line) continue
+    engine.loadImage(line)
+    for (const word of engine.getTextBoxes('word')) {
+      if (word.confidence >= 0.78 && /^\p{L}{3,}$/u.test(word.text)) name.add(word.text.toUpperCase())
+    }
+  }
+  for (const word of prominent) name.add(word.toUpperCase())
+  const label = Array.from(name).slice(0, 6).join(' ')
+  // Keep the full reading transient. Only a short, legible name can be stored.
+  return {
+    text: [label, ...words.map((w) => w.text)].join(' '),
+    name: /\p{L}{4}/u.test(label) && label.length <= limits.productName ? label : undefined,
+  }
+}
+self.onmessage = async ({ data }) => {
   try {
     const [binary, compressed] = await Promise.all([
       read(supportsFastBuild() ? fast : core),
@@ -19,10 +64,8 @@ self.onmessage = async ({ data }: MessageEvent<ImageData>) => {
     engine.loadModel(
       await new Response(compressed.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
     )
-    engine.setVariable('tessedit_pageseg_mode', '11') // Sparse text on packaging
-    engine.loadImage(data)
-    self.postMessage(engine.getText())
+    self.postMessage(recognize(engine, data.original, data.focused, data.area))
   } catch {
-    self.postMessage('')
+    self.postMessage({})
   }
 }

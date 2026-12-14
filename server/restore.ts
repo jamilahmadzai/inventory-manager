@@ -7,7 +7,7 @@ import { codeKey, normalized } from '../src/inventory.ts'
 import { password, passwordHash } from './auth.ts'
 import { migrate, pool, transaction } from './database.ts'
 import { catalog } from './backup.ts'
-import { code, carton, category, grid } from './stock.ts'
+import { code, carton, category, grid, labelName } from './stock.ts'
 
 const detail = z.strictObject({
   name: z.string().min(1).max(limits.productName),
@@ -15,6 +15,7 @@ const detail = z.strictObject({
   category: category.optional(),
   carton: carton.optional(),
   signature: grid.optional(),
+  labelName: labelName.optional(),
   referenceVersion: z.int().nonnegative().optional(),
   archived: z.boolean().optional(),
   sharedCodes: z.array(code).optional(),
@@ -55,7 +56,7 @@ function validate(data: Manifest) {
       check(!codes.has(key))
       codes.add(key)
     }
-    check(!!p.digest === !!d.signature)
+    check(!!p.digest === !!d.signature && (!d.labelName || !!d.signature))
     check(balances.get(p.id) === Number(p.count) && prices.get(p.id) === Number(p.cents))
   }
 }

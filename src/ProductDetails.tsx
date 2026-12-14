@@ -58,6 +58,11 @@ export function ProductDetails({
         </div>
         <div>
           <h2>{item.name}</h2>
+          {item.labelName && (
+            <small>
+              {t('Sur l’étiquette', 'On the label')} · {item.labelName}
+            </small>
+          )}
           {item.category && <small>{item.category}</small>}
           <p>
             {money(item.cents, lang)} · {item.count} {t('en stock', 'in stock')}

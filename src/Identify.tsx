@@ -6,6 +6,7 @@ import {
   findCode,
   isShared,
   searchName,
+  productNames,
   searchProducts,
   type Mode,
   type Product,
@@ -81,11 +82,9 @@ export function Identify({
     [active, photo],
   )
   const similar = visual.length > 1 && visual[0].score - visual[1].score < 0.06
-  const { reading, label } = useLabel(
-    active.length && (!visual.length || visual[0].score < 0.9 || similar) ? photo : undefined,
-  )
+  const { reading, label } = useLabel(photo?.photo)
   const { checking, scores } = useVision(photo, active, visual)
-  const matches = checking ? [] : withLabel(active, refine(active, visual, scores), label)
+  const matches = checking || reading ? [] : withLabel(active, refine(active, visual, scores), label)
   const weak = matches.findIndex((m) => !m.label && m.score < strongMatch)
   const exactResults = text ? searchProducts(active, text) : []
   const terms = searchName(text).split(' ')
@@ -93,8 +92,10 @@ export function Identify({
     ? exactResults.length || text.length < 5
       ? exactResults
       : active.filter((p) => {
-          const words = searchName(p.name).split(' ')
-          return terms.every((t) => words.some((w) => nearWord(t, w)))
+          return productNames(p).some((value) => {
+            const words = searchName(value).split(' ')
+            return terms.every((t) => words.some((w) => nearWord(t, w)))
+          })
         })
     : pending?.signature
       ? matches.map((match) => match.p)
@@ -107,8 +108,12 @@ export function Identify({
   function submitSearch() {
     if (!text || busy) return
     if (findCode(items, text) || isShared(items, text)) return identify({ code: text })
-    const exact = results.filter((p) => searchName(p.name) === searchName(text))
-    const names = results.filter((p) => searchName(p.name).includes(searchName(text)))
+    const exact = results.filter((p) =>
+      productNames(p).some((value) => searchName(value) === searchName(text)),
+    )
+    const names = results.filter((p) =>
+      productNames(p).some((value) => searchName(value).includes(searchName(text))),
+    )
     if (exact.length === 1) choose(exact[0])
     else if (names.length === 1) choose(names[0])
     // Partial codes and ambiguous names require a deliberate selection.
@@ -216,7 +221,7 @@ export function Identify({
           {t('Nouveau produit', 'New product')}
         </button>
       )}
-      {photo && !checking && (results.length ? weak !== 0 : !reading) && (
+      {photo && !checking && !reading && weak !== 0 && (
         <h3>
           {results.length
             ? t('Correspondances possibles', 'Possible matches')
@@ -252,7 +257,7 @@ export function Identify({
           />
         </Fragment>
       ))}
-      {pending && !dismissed && !checking && (!reading || results.length > 0) && (
+      {pending && !dismissed && !checking && !reading && (
         <button
           className="link"
           disabled={busy}

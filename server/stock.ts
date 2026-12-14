@@ -29,6 +29,12 @@ const jpeg = z
     return data.length > 4 && data.at(-2) === 0xff && data.at(-1) === 0xd9
   })
 export const grid = z.array(z.int().min(0).max(255)).length(signatureLength)
+export const labelName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(limits.productName)
+  .regex(/^[^\p{C}]+$/u)
 const details = z
   .strictObject({
     name: z.string().trim().min(1).max(limits.productName),
@@ -37,9 +43,10 @@ const details = z
     code: code.optional(),
     photo: jpeg.optional(),
     signature: grid.optional(),
+    labelName: labelName.optional(),
     carton: carton.optional(),
   })
-  .refine((d) => Boolean(d.photo) === Boolean(d.signature))
+  .refine((d) => Boolean(d.photo) === Boolean(d.signature) && (!d.labelName || !!d.photo))
 const change = z.strictObject({
   key: z.uuid(),
   mode: z.enum(['receive', 'sell']),
@@ -60,6 +67,7 @@ const reference = z.strictObject({
   id: z.uuid(),
   version: count,
   linkCode: code.nullable().optional(),
+  labelName: labelName.nullable().optional(),
   category: category.nullable().optional(),
   name: z.string().trim().min(1).max(limits.productName).optional(),
   carton: carton.nullable().optional(),

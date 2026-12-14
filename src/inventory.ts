@@ -47,6 +47,7 @@ export type Details = {
   code?: string
   photo?: string
   signature?: number[]
+  labelName?: string
   carton?: { code: string; units: number }
 }
 export type Member = { id: string; name: string; role: Role }
@@ -82,6 +83,7 @@ export type ReferenceChange = {
   id: string
   version: number
   photo?: { photo: string; signature: number[] }
+  labelName?: string | null
   name?: string
   category?: string | null
   archived?: boolean
@@ -156,6 +158,10 @@ export function searchName(name: string) {
   return normalized(name).normalize('NFD').replace(/\p{M}/gu, '')
 }
 
+export function productNames(item: Details) {
+  return item.labelName ? [item.name, item.labelName] : [item.name]
+}
+
 export function searchProducts(items: Product[], query: string) {
   const text = query.trim()
   if (!text) return items
@@ -164,7 +170,7 @@ export function searchProducts(items: Product[], query: string) {
   return items.filter(
     (p) =>
       p === exact ||
-      (name && searchName(p.name).includes(name)) ||
+      (name && productNames(p).some((value) => searchName(value).includes(name))) ||
       p.code?.includes(text) ||
       p.carton?.code.includes(text),
   )
@@ -193,6 +199,7 @@ export function updateReference(
   if (!product || (product.referenceVersion ?? 0) !== change.version) throw new InventoryError('changed')
   const { name, category, linkCode, carton, markShared, unblockCode, archived, photo } = change
   const privileged =
+    (change.labelName !== undefined && !photo) ||
     category !== undefined ||
     name !== undefined ||
     carton !== undefined ||
@@ -201,6 +208,7 @@ export function updateReference(
     (linkCode !== undefined && (product.code || linkCode === null))
   if (privileged && !canAmend(role)) throw new InventoryError('forbidden')
   const edit =
+    change.labelName !== undefined ||
     category !== undefined ||
     name !== undefined ||
     carton !== undefined ||
@@ -251,6 +259,11 @@ export function updateReference(
       updated.photo = photo.photo
       updated.signature = photo.signature
     }
+    if (photo || change.labelName !== undefined) {
+      if (change.labelName && !updated.signature) throw new InventoryError('invalid')
+      if (change.labelName) updated.labelName = change.labelName
+      else delete updated.labelName
+    }
     const others = items.filter((p) => p.id !== product.id)
     if (
       (name !== undefined &&
@@ -289,6 +302,7 @@ export function apply(items: Product[], change: Change, at: number): Product[] {
           existing.cents === target.create.cents &&
           existing.code === target.create.code &&
           existing.photo === target.create.photo &&
+          existing.labelName === target.create.labelName &&
           existing.carton?.code === target.create.carton?.code &&
           existing.carton?.units === target.create.carton?.units
         : existing.id === target.id &&

@@ -1,4 +1,5 @@
 import { limits } from './limits.ts'
+import { useLabel } from './useLabel.ts'
 import { Capture } from './Capture.tsx'
 import { CategoryField } from './Catalogue.tsx'
 import { Feedback } from './Feedback.tsx'
@@ -48,6 +49,7 @@ export function Entry({
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState(selection.quantity ?? (sell ? '1' : ''))
   const [picture, setPicture] = useState(input)
+  const { reading, name: labelName } = useLabel(!item ? picture?.photo : undefined)
   const [takingPhoto, setTakingPhoto] = useState(false)
   const [code, setCode] = useState(input?.code ?? '')
   const [byCase, setByCase] = useState(!!selection.carton)
@@ -83,6 +85,7 @@ export function Entry({
     count && quantity > 0 && Number.isSafeInteger(quantity) && Number.isSafeInteger(after) && after >= 0
   const valid =
     !takingPhoto &&
+    !reading &&
     validQuantity &&
     cents &&
     Number.isSafeInteger(quantity * cents) &&
@@ -106,6 +109,7 @@ export function Entry({
           create: {
             photo: picture?.photo,
             signature: picture?.signature,
+            labelName,
             code: code.trim() || undefined,
             name: name.trim(),
             category: cleanCategory(category) || undefined,
@@ -212,6 +216,12 @@ export function Entry({
               placeholder={t('Huile d’olive 500 ml', 'Olive oil 500 ml')}
             />
           </label>
+        )}
+        {reading && <small role="status">{t('Lecture de l’étiquette…', 'Reading label…')}</small>}
+        {(item?.labelName || labelName) && (
+          <small>
+            {t('Sur l’étiquette', 'On the label')} · {item?.labelName ?? labelName}
+          </small>
         )}
         {matches.length > 0 && (
           <section className="matches">
