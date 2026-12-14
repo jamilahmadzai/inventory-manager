@@ -34,9 +34,49 @@ function rotateGrid(grid: number[]) {
   })
 }
 
+type Box = { x: number; y: number; w: number; h: number }
+
+// Look for a contiguous patch of colour against a muted background. A shadow
+// changes brightness much more than it changes the spread of the RGB channels.
+function colourArea(rgb: number[]): Box | undefined {
+  const rows = Array<number>(gridSide).fill(0)
+  const cols = Array<number>(gridSide).fill(0)
+  let count = 0
+  for (let i = 0; i < rgb.length; i += 3) {
+    const r = rgb[i],
+      g = rgb[i + 1],
+      b = rgb[i + 2]
+    if (Math.max(r, g, b) - Math.min(r, g, b) < 40) continue
+    cols[(i / 3) % gridSide]++
+    rows[Math.floor(i / 3 / gridSide)]++
+    count++
+  }
+  // Drop isolated distractions and faint speckles from the edges.
+  function band(counts: number[]) {
+    const threshold = Math.max(1, Math.round(Math.max(...counts) * 0.4))
+    let start = 0,
+      end = 0,
+      length = 0
+    for (const [i, n] of counts.entries()) {
+      if (n < threshold) start = i + 1
+      if (i + 1 - start > length) {
+        end = i + 1
+        length = end - start
+      }
+    }
+    return { start: end - length, length }
+  }
+  const { start: x, length: w } = band(cols)
+  const { start: y, length: h } = band(rows)
+  if (w < 2 || h < 2 || w * h < 10 || w * h > 60 || count > w * h * 1.5) return
+  return { x, y, w, h }
+}
+
 // Estimate the background from the perimeter. Work from the stored grid so existing
 // reference photos benefit without fetching every image or changing backup formats.
-export function packageArea(rgb: number[]) {
+export function packageArea(rgb: number[]): Box | undefined {
+  const colour = colourArea(rgb)
+  if (colour) return colour
   const edge = [0, 1, 2].map((channel) => {
     const values = rgb.filter((_, i) => {
       const x = Math.floor(i / 3) % gridSide
@@ -65,7 +105,7 @@ export function packageArea(rgb: number[]) {
 }
 
 // Resample the package to the same size, allowing for a small camera tilt.
-function focus(rgb: number[], box: NonNullable<ReturnType<typeof packageArea>>, angle: number) {
+function focus(rgb: number[], box: Box, angle: number) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle)
   const clamp = (n: number) => Math.min(gridSide - 1, Math.max(0, Math.floor(n)))
@@ -78,8 +118,27 @@ function focus(rgb: number[], box: NonNullable<ReturnType<typeof packageArea>>, 
   })
 }
 
-function rotations(rgb: number[]) {
-  const view = normalizedGrid(rgb)
+// Compare the layout of colours without letting a brightly lit corner dominate.
+function chroma(rgb: number[]) {
+  const values = rgb.map((v, i) => {
+    const j = i - (i % 3)
+    const r = rgb[j],
+      g = rgb[j + 1],
+      b = rgb[j + 2]
+    return (v - (r + g + b) / 3) / Math.max(45, Math.max(r, g, b) - Math.min(r, g, b))
+  })
+  // Average small blocks so that individual print details can move between cells.
+  const block = values.map((_, i) => {
+    const x = Math.floor(i / 3) % gridSide
+    const y = Math.floor(i / 3 / gridSide)
+    const j = i - ((x % 2) + (y % 2) * gridSide) * 3
+    return (values[j] + values[j + 3] + values[j + gridSide * 3] + values[j + gridSide * 3 + 3]) / 4
+  })
+  const norm = Math.hypot(...block)
+  return norm >= 4 ? block.map((n) => n / norm) : null
+}
+
+function rotations(view: number[] | null) {
   if (!view) return []
   const views = [view]
   while (views.length < 4) views.push(rotateGrid(views[views.length - 1]))
@@ -92,7 +151,7 @@ function best(views: number[][], ref: number[] | null) {
 }
 
 // Compare the proportion of the frame occupied by each side, even after a quarter turn.
-function aspect(box: NonNullable<ReturnType<typeof packageArea>>) {
+function aspect(box: Box) {
   return Math.min(box.w, box.h) / Math.max(box.w, box.h)
 }
 
@@ -100,25 +159,34 @@ export const strongMatch = 0.72
 export type Match = { p: Product; score: number; label?: boolean }
 
 export function candidates(items: Product[], query: number[]): Match[] {
-  const views = rotations(query)
+  const views = rotations(normalizedGrid(query))
   if (!views.length) return []
   const area = packageArea(query)
-  const focused = area ? [0, -0.16, 0.16].flatMap((a) => rotations(focus(query, area, a))) : []
+  const focused = area
+    ? [0, -0.16, 0.16].flatMap((a) => rotations(normalizedGrid(focus(query, area, a))))
+    : []
+  const colours = area ? rotations(chroma(focus(query, area, 0))) : []
   return items
     .flatMap((p) => {
       if (!p.signature) return []
       const ref = normalizedGrid(p.signature)
       if (!ref) return []
       const full = best(views, ref)
-      const box = focused.length && packageArea(p.signature)
+      const box = area && packageArea(p.signature)
       // A tight crop can make unrelated objects look alike. Only relax the normal
       // threshold when the package proportions also agree.
-      const detail =
+      const crop =
         box && area && Math.abs(aspect(area) - aspect(box)) < 0.18
-          ? best(focused, normalizedGrid(focus(p.signature, box, 0)))
-          : 0
-      const score = Math.max(full, detail * 0.96)
-      return score >= strongMatch || detail >= 0.63 ? [{ p, score }] : []
+          ? focus(p.signature, box, 0)
+          : undefined
+      const detail = crop ? best(focused, normalizedGrid(crop)) : 0
+      const colour = crop && colours.length ? best(colours, chroma(crop)) : 0
+      // Colour can support a partial layout match but cannot identify an item
+      // on its own. Prefer the whole photo when two sizes share the same design.
+      const supported = colour >= 0.78 && detail >= 0.35 ? (colour + detail) / 2 : 0
+      const focusedScore = Math.max(detail, supported)
+      const score = Math.max(full, focusedScore * 0.96)
+      return score >= strongMatch || focusedScore >= 0.63 ? [{ p, score }] : []
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)

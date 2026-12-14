@@ -64,3 +64,37 @@ test('a shifted wrapper can still match without its background, while unrelated 
   )
   assert.ok(matches[0].score >= strongMatch)
 })
+
+test('a shadow and a second edge object do not hide a small wrapper or confuse its colour', () => {
+  // A wrapper high in the reference, with a different object just inside the top edge.
+  const stored = (green) =>
+    Array.from({ length: 100 }, (_, i) => {
+      const y = Math.floor(i / 10)
+      if (i < 4) return [116, 111, 42]
+      if (y >= 2 && y <= 4) {
+        if (i === 22 || i === 23) return [187, 67, 48]
+        const tint = green ? [108, 207, 110] : [211, 199, 45]
+        return tint.map((c) => Math.round(c * [0.92, 1, 0.54][y - 2]))
+      }
+      const shade = 100 - 3 * y
+      return [shade, shade - 2, shade - 8]
+    }).flat()
+  const green = { signature: stored(true) }
+  const yellow = { signature: stored(false) }
+  const shot = Array.from({ length: 100 }, (_, i) => {
+    const y = Math.floor(i / 10)
+    const x = i % 10
+    const light = x < 6 ? 1 : 0.6
+    if (i === 45) return [190, 188, 180] // Glare hides part of the narrow band.
+    if ((y === 4 || y === 5) && x < 9) {
+      const tint = y === 4 ? [94, 167, 61] : [87, 194, 105]
+      return tint.map((c) => Math.round(c * light))
+    }
+    const grey = Math.round(Math.max(22, 105 - 10 * y) * light)
+    return [grey, grey - 2, grey - 7]
+  }).flat()
+  assert.deepEqual(
+    candidates([yellow, green], shot).map((m) => m.p),
+    [green],
+  )
+})

@@ -243,8 +243,7 @@ export function Identify({
           />
         </Fragment>
       ))}
-      {reading && <p role="status">{t('Lecture de l’étiquette…', 'Reading label…')}</p>}
-      {pending && !dismissed && (
+      {pending && !dismissed && (!reading || results.length > 0) && (
         <button
           className="link"
           disabled={busy}
@@ -257,6 +256,7 @@ export function Identify({
           {t('Aucun de ces produits', 'None of these')}
         </button>
       )}
+      {reading && <p role="status">{t('Lecture de l’étiquette…', 'Reading label…')}</p>}
     </>
   )
 }
