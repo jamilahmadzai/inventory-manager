@@ -34,7 +34,7 @@ export function ProductRow({
   choose: () => void
   disabled?: boolean
   similarity?: number
-  labelMatch?: boolean
+  labelMatch?: true | 'partial'
 }) {
   // Keep the pack size at the end visible even when the middle of a long name is clipped.
   const tail =
@@ -63,8 +63,10 @@ export function ProductRow({
           <small className="similarity">
             {labelMatch && (
               <>
-                {t('Nom lu sur l’étiquette', 'Name on label')}
-                {item.labelName && ' · ' + item.labelName}
+                {labelMatch === 'partial'
+                  ? t('Texte partiel', 'Partial label')
+                  : t('Nom lu sur l’étiquette', 'Name on label')}
+                {labelMatch === true && item.labelName && ' · ' + item.labelName}
               </>
             )}
             {similarity > 0 && (

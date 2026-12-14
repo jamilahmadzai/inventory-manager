@@ -155,7 +155,9 @@ export async function readImage(source: Blob): Promise<Input> {
     }
     // Store only re-encoded pixels without the original photo's metadata.
     draw(canvas, image, 640)
-    return { photo: canvas.toDataURL('image/jpeg', 0.84), signature: signature(canvas) }
+    // Small uploads have few pixels per letter. Preserve fine strokes when re-encoding.
+    const quality = Math.max(canvas.width, canvas.height) < 400 ? 0.96 : 0.84
+    return { photo: canvas.toDataURL('image/jpeg', quality), signature: signature(canvas) }
   } finally {
     URL.revokeObjectURL(image.src)
   }

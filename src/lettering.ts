@@ -80,7 +80,7 @@ export function lines(image: ImageData, invert: boolean) {
 }
 // Level the baseline and restore contrast before recognition. Very wide
 // letters often come from looking down at the front of a package.
-export function lineImage(image: ImageData, g: Letter[], invert: boolean) {
+export function lineImage(image: ImageData, g: Letter[], invert: boolean, tight = false) {
   const a = g[0],
     z = g.at(-1)!,
     l = a.l,
@@ -106,8 +106,10 @@ export function lineImage(image: ImageData, g: Letter[], invert: boolean) {
   const min = vals[Math.floor(vals.length * 0.05)],
     max = vals[Math.floor(vals.length * 0.9)]
   if (max - min < 12) return
-  for (let x = 14; x < width - 14; x++)
-    for (let y = 16; y < height - 16; y++) {
+  const padX = tight ? 20 : 14
+  const padY = tight ? 29 : 16
+  for (let x = padX; x < width - padX; x++)
+    for (let y = padY; y < height - padY; y++) {
       const X = l + ((x - 20) * stretch) / scale,
         Y = cy + (y - 48) / scale + (X - (l + r) / 2) * slope
       const dx = X - Math.floor(X),

@@ -6,6 +6,8 @@ export type Region = { x: number; y: number; w: number; h: number }
 
 export function subject(data: Uint8ClampedArray): Region | undefined {
   const mask = new Uint8Array(cells)
+  const hue = new Float32Array(cells)
+  let coloured = 0
   const rows = new Uint8Array(side)
   const cols = new Uint8Array(side)
   const edge: number[] = []
@@ -16,11 +18,15 @@ export function subject(data: Uint8ClampedArray): Region | undefined {
     if (!x || !y || x === side - 1 || y === side - 1) edge.push((r + g + b) / 3)
     const high = Math.max(r, g, b)
     if (high - Math.min(r, g, b) > Math.max(34, high * 0.26)) {
+      coloured++
+      hue[i] = Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b)
       mask[i] = 1
       rows[y]++
       cols[x]++
     }
   }
+  // When the background is also colourful, separate patches by hue.
+  const colourfulScene = coloured > cells / 2
   // A hand can join two packets. Cut a narrow bridge only between two
   // broad bands, preserving narrow objects such as bottle necks.
   function bridges(counts: Uint8Array) {
@@ -53,9 +59,11 @@ export function subject(data: Uint8ClampedArray): Region | undefined {
       right = 0,
       bottom = 0
     let nearest = 1
+    let perimeter = 0
     for (const cell of queue) {
       const x = cell % side,
         y = Math.floor(cell / side)
+      if (!x || !y || x === side - 1 || y === side - 1) perimeter++
       left = Math.min(left, x)
       top = Math.min(top, y)
       right = Math.max(right, x + 1)
@@ -64,10 +72,10 @@ export function subject(data: Uint8ClampedArray): Region | undefined {
       for (let row = Math.max(0, y - 1); row <= Math.min(side - 1, y + 1); row++) {
         for (let col = Math.max(0, x - 1); col <= Math.min(side - 1, x + 1); col++) {
           const j = row * side + col
-          if (mask[j] === kind) {
-            mask[j] = 0
-            queue.push(j)
-          }
+          if (mask[j] !== kind) continue
+          if (colourfulScene && kind === 1 && Math.cos(hue[j] - hue[cell]) <= 0.5) continue
+          mask[j] = 0
+          queue.push(j)
         }
       }
     }
@@ -76,8 +84,12 @@ export function subject(data: Uint8ClampedArray): Region | undefined {
     if (queue.length < cells * 0.025 || w < 4 || h < 4 || nearest > 0.08 || w * h > cells * 0.9) continue
     const dx = (left + right) / 2 / side - 0.5,
       dy = (top + bottom) / 2 / side - 0.5
+    // A counter surrounding a smaller packet can have more pixels and
+    // still reach the centre where the hand overlaps the product.
+    const weight = colourfulScene ? 1 - perimeter / edge.length : 1
     const score =
-      (Math.sqrt(queue.length) * (kind === 1 ? 1.5 : 1)) / (1 + 80 * nearest + 10 * (dx * dx + dy * dy))
+      (weight * Math.sqrt(queue.length) * (kind === 1 ? 1.5 : 1)) /
+      (1 + 80 * nearest + 10 * (dx * dx + dy * dy))
     if (score > best) {
       best = score
       result = { x: left / side, y: top / side, w: w / side, h: h / side }

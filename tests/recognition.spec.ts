@@ -277,3 +277,18 @@ test('the printed name follows the reference while the staff name survives a rel
   await page.getByLabel('Search').fill('Morning jar')
   await expect(page.locator('.product strong')).toHaveText('Morning jar')
 })
+
+test('a visible word ending can suggest a product without a photo match or a sale', async ({ page }) => {
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  await click(page, 'Add')
+  await page.locator('input[type=file]').last().setInputFiles('tests/samples/tea.png')
+  await save(page, 'Zucker')
+  await click(page, 'Sell')
+  await shot(page, '#ffffff', 'CKER')
+  await expect(page.getByText('Partial label')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText(/Less certain/)).toBeVisible()
+  await expect(page.locator('.product strong')).toHaveText('Zucker')
+  await click(page, 'Back')
+  await expect(page.locator('.product b')).toHaveText('6')
+})

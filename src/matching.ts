@@ -156,7 +156,7 @@ function aspect(box: Box) {
 }
 
 export const strongMatch = 0.72
-export type Match = { p: Product; score: number; label?: boolean }
+export type Match = { p: Product; score: number; label?: true | 'partial' }
 
 export function candidates(items: Product[], query: number[]): Match[] {
   const views = rotations(normalizedGrid(query))
@@ -280,27 +280,53 @@ export function withLabel(items: Product[], visual: Match[], label?: string): Ma
       .replace(/(\d),(\d)/g, '$1.$2')
       .replace(/(\d)\s+(kg|g|l|ml|cl)\b/g, '$1$2')
       .match(/\d+(?:\.\d+)?(?:kg|g|l|ml|cl)?|\p{L}+/gu) ?? []
-  const seen = words(label)
-  // Prefer a complete package name to a shared brand. When names tie, use
-  // visual evidence and keep the choice with the person holding the product.
-  const found = items
-    .flatMap((p) => {
-      const names = productNames(p).map(words)
-      const sizes = names.flat().filter((word) => /^\d+(?:[.,]\d+)?(?:kg|g|l|ml|cl)$/.test(word))
-      if (sizes.some((size) => !seen.includes(size))) return []
+  const seen = [...new Set(words(label))]
+  const eligible = items.flatMap((p) => {
+    const names = productNames(p).map(words)
+    const sizes = names.flat().filter((word) => /^\d+(?:[.,]\d+)?(?:kg|g|l|ml|cl)$/.test(word))
+    if (sizes.some((size) => !seen.includes(size))) return []
+    return [{ p, names, score: visual.find((v) => v.p === p)?.score ?? 0 }]
+  })
+  // Try whole names first. An exact spelling beats a typo, then prefer more
+  // specific names and use the photo to order equally plausible products.
+  for (const exact of [true, false]) {
+    const hits = eligible.flatMap(({ p, names, score }) => {
       const matched = names.filter(
         (tokens) =>
           tokens.some((s) => /^\p{L}{4,}$/u.test(s)) &&
-          tokens.every((s) => seen.some((word) => nearWord(word, s))),
+          tokens.every((s) => (exact ? seen.includes(s) : seen.some((word) => nearWord(word, s)))),
       )
       if (!matched.length) return []
-      const specificity = Math.max(...matched.map((tokens) => tokens.length))
-      const score = visual.find((v) => v.p === p)?.score ?? 0
-      return [{ p, specificity, score, label: true }]
+      return [{ p, score, specificity: Math.max(...matched.map((tokens) => tokens.length)) }]
     })
-    .sort((a, b) => b.specificity - a.specificity || b.score - a.score)
-  const named = found
-    .filter((hit) => hit.specificity === found[0].specificity)
-    .map(({ p, score, label }) => ({ p, score, label }))
-  return [...named, ...visual.filter((m) => !named.some((n) => n.p === m.p))].slice(0, 3)
+    if (!hits.length) continue
+    const best = Math.max(...hits.map((h) => h.specificity))
+    const named = hits
+      .filter((h) => h.specificity === best)
+      .sort((a, b) => b.score - a.score)
+      .map(({ p, score }) => ({ p, score, label: true as const }))
+    return [...named, ...visual.filter((m) => !named.some((n) => n.p === m.p))].slice(0, 3)
+  }
+
+  // A finger can hide the start or end of a word. Count each visible piece
+  // once, even when both names contain it. Never infer digits or pack sizes.
+  const letters = seen.filter((word) => /^\p{L}{4,}$/u.test(word))
+  const partial = eligible
+    .flatMap(({ p, names, score }) => {
+      if (visual.length && !score) return []
+      const tokens = names.flat()
+      const pieces = letters.filter((piece) =>
+        tokens.some((word) => word !== piece && word.includes(piece) && piece.length * 2 >= word.length),
+      )
+      if (!pieces.length) return []
+      const support = letters.filter((piece) => tokens.includes(piece) || pieces.includes(piece)).length
+      return [{ p, score, support }]
+    })
+    .sort((a, b) => b.support - a.support || b.score - a.score)
+  const [first, second] = partial
+  if (!first || (second && first.support === second.support && first.score === second.score))
+    return visual
+  // A fragment cannot displace a stronger visual match.
+  if (visual.length && visual[0].p !== first.p) return visual
+  return [{ p: first.p, score: first.score, label: 'partial' }, ...visual.slice(1)]
 }

@@ -85,7 +85,7 @@ export function Identify({
   const { reading, label } = useLabel(photo?.photo)
   const { checking, scores } = useVision(photo, active, visual)
   const matches = checking || reading ? [] : withLabel(active, refine(active, visual, scores), label)
-  const weak = matches.findIndex((m) => !m.label && m.score < strongMatch)
+  const weak = matches.findIndex((m) => m.label !== true && m.score < strongMatch)
   const exactResults = text ? searchProducts(active, text) : []
   const terms = searchName(text).split(' ')
   const results = text

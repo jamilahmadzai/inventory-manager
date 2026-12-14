@@ -38,19 +38,31 @@ function recognize(engine: OCREngine, original: ImageData, focused: ImageData, a
     .slice(0, 5)
     .sort((a, b) => a.y - b.y)
   const name = new Set<string>()
+  const fragments: string[] = []
   for (const { group, invert } of groups) {
     const line = lineImage(original, group, invert)
     if (!line) continue
     engine.loadImage(line)
-    for (const word of engine.getTextBoxes('word')) {
+    const reading = engine.getTextBoxes('word')
+    for (const word of reading) {
       if (word.confidence >= 0.78 && /^\p{L}{3,}$/u.test(word.text)) name.add(word.text.toUpperCase())
+    }
+    // A neighbouring line or a finger can obstruct a partly visible word.
+    // Retry within the detected letter bounds for matching only.
+    if (group.length >= 4 && !reading.some((w) => w.confidence >= 0.78)) {
+      const tight = lineImage(original, group, invert, true)
+      if (!tight) continue
+      engine.loadImage(tight)
+      for (const w of engine.getTextBoxes('word')) {
+        if (w.confidence >= 0.8 && /^\p{L}{4,}$/u.test(w.text)) fragments.push(w.text)
+      }
     }
   }
   for (const word of prominent) name.add(word.toUpperCase())
   const label = Array.from(name).slice(0, 6).join(' ')
   // Keep the full reading transient. Only a short, legible name can be stored.
   return {
-    text: [label, ...words.map((w) => w.text)].join(' '),
+    text: [label, ...fragments, ...words.map((w) => w.text)].join(' '),
     name: /\p{L}{4}/u.test(label) && label.length <= limits.productName ? label : undefined,
   }
 }

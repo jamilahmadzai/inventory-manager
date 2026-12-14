@@ -182,3 +182,39 @@ test('a full printed name outranks a brand shared across variants', () => {
     [],
   )
 })
+
+test('a packet stays separate from a coloured counter even with a hand across the label', () => {
+  const pixels = new Uint8ClampedArray(48 * 48 * 4)
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 48; x++) {
+      const packet = x >= 10 && x < 36 && y >= 17 && y < 31
+      const hand = x < 24 && y >= 24 && y < 28
+      const background = y < 33 ? [183, 118, 63] : [80, 80, 80]
+      const colour = hand ? [201, 140, 110] : packet ? [50, 100, 185] : background
+      pixels.set([...colour, 255], (y * 48 + x) * 4)
+    }
+  }
+  assert.deepEqual(subject(pixels), { x: 10 / 48, y: 17 / 48, w: 26 / 48, h: 14 / 48 })
+})
+
+test('whole words win over typos and partly covered labels use both saved names', () => {
+  const sugar = { name: 'Zucker', labelName: 'RAFFINADE' }
+  const crackers = { name: 'Cracker' }
+  const typo = { name: 'Zuckre' }
+  assert.deepEqual(
+    withLabel([typo, sugar], [], 'Zucker').map((m) => m.p),
+    [sugar],
+  )
+  assert.deepEqual(withLabel([sugar], [], 'Zuckre')[0].label, true)
+  assert.deepEqual(withLabel([sugar], [], 'CKER'), [{ p: sugar, score: 0, label: 'partial' }])
+  assert.deepEqual(withLabel([sugar, crackers], [], 'CKER'), [])
+  assert.deepEqual(
+    withLabel([sugar, crackers], [], 'FINADE CKER').map((m) => m.p),
+    [sugar],
+  )
+  assert.deepEqual(withLabel([sugar], [], 'FINA'), [])
+  assert.deepEqual(withLabel([sugar], [], 'KER'), [])
+  assert.deepEqual(withLabel([{ name: 'Zucker 1kg' }], [], 'CKER 2kg'), [])
+  const other = [{ p: crackers, score: 0.9 }]
+  assert.deepEqual(withLabel([sugar, crackers], other, 'FINADE'), other)
+})
