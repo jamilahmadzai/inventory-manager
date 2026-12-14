@@ -23,6 +23,7 @@ export function landmarks(image: HTMLCanvasElement, zoom = 1, rotate = false) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
   const scale = (size * zoom) / Math.max(image.width, image.height)
   const w = Math.round(scale * image.width),
     h = Math.round(scale * image.height)
@@ -90,6 +91,7 @@ export function thumbnail(image: HTMLCanvasElement) {
   const c = document.createElement('canvas')
   c.width = c.height = size / 4
   const ctx = c.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
   const scale = c.width / Math.max(image.width, image.height)
   const w = scale * image.width,
     h = scale * image.height
@@ -151,7 +153,13 @@ function correlation(
 }
 // Vote for a shared scale, rotation and translation. A repeated logo on a
 // different product should not win on the strength of one small patch.
-export function agreement(query: Point[], ref: Point[], image: Pixels, reference: Pixels) {
+export function agreement(
+  query: Point[],
+  ref: Point[],
+  image: Pixels,
+  reference: Pixels,
+  close = false,
+) {
   const matches: { a: Point; b: Point; distance: number }[] = []
   for (const b of ref) {
     let best = 38,
@@ -182,13 +190,15 @@ export function agreement(query: Point[], ref: Point[], image: Pixels, reference
       const u = next.a.x - first.a.x,
         v = next.a.y - first.a.y
       const len = x * x + y * y
-      if (len < 32 * 32) continue
+      if (len < (close ? 18 : 32) ** 2) continue
       const co = (x * u + y * v) / len,
         si = (x * v - y * u) / len
-      if (co < 0.35 || co > 2.5 || Math.abs(si) > co * 0.65) continue
+      if (co < (close ? 1.15 : 0.35) || co > (close ? 3.75 : 2.5) || Math.abs(si) > co * 0.65) continue
       const tx = first.a.x - co * first.b.x + si * first.b.y
       const ty = first.a.y - si * first.b.x - co * first.b.y
-      if (tx * tx + ty * ty > 65 * 65) continue
+      // When zoomed, the same offset in the reference spans more of the view.
+      const scale = close ? co : 1
+      if (tx * tx + ty * ty > (65 * scale) ** 2) continue
       let votes = 0,
         left = Infinity,
         right = -Infinity,
@@ -205,7 +215,8 @@ export function agreement(query: Point[], ref: Point[], image: Pixels, reference
           bottom = Math.max(bottom, b.y)
         }
       }
-      if (votes >= 4 && votes > strongest && (right - left) * (bottom - top) > size * size * 0.04) {
+      const coverage = ((right - left) * (bottom - top) * scale ** 2) / size ** 2
+      if (votes >= (close ? 3 : 4) && votes > strongest && coverage > (close ? 0.08 : 0.04)) {
         // Include surrounding print to guard against a shared brand badge.
         const spanX = (right - left) * 0.25,
           spanY = (bottom - top) * 0.25
@@ -224,7 +235,18 @@ export function agreement(query: Point[], ref: Point[], image: Pixels, reference
         // Shared packaging can have dozens of matching corners. Keep the
         // strength of the aligned print instead of clipping strong ties.
         if (support > (votes >= 8 ? 0.38 : votes >= 5 ? 0.52 : 0.66)) {
-          strongest = Math.max(strongest, votes * support * support)
+          // A single shared logo is particularly misleading in a close-up.
+          // Verify the rest of the overlapping image with the same transform.
+          if (close || co >= 1.15 || votes < 6) {
+            const edge = size / 2
+            const whole = correlation(image, reference, co, si, tx, ty, -edge, edge, -edge, edge)
+            if (whole < (close ? 0.84 : co >= 1.15 ? 0.72 : 0.38)) continue
+          }
+          // Lots of shared corners on one logo are weak evidence if the
+          // neighbouring print only loosely agrees between the two photos.
+          if (support < 0.68 && coverage < 0.13 && votes < 16) continue
+          const strength = votes * support ** 2 * Math.min(1, (support / 0.85) ** 4)
+          strongest = Math.max(strongest, strength)
         }
       }
     }

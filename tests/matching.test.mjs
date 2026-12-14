@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { subject } from '../src/focus.ts'
 import {
-  surfaceHue,
+  surface,
+  commonPrint,
+  missingColour,
   hueDistance,
   foreground,
   tone,
@@ -194,6 +196,17 @@ test('a full printed name outranks a brand shared across variants', () => {
   )
 })
 
+test('fragments respect conflicting colours and a shared brand preserves the visual lead', () => {
+  const pear = { id: 'a', name: 'Orchard pear', labelName: 'ORCHARD' }
+  const plum = { id: 'b', name: 'Orchard plum' }
+  const rejected = new Set([pear.id])
+  const visual = [{ p: plum, score: 0.68 }]
+  assert.deepEqual(withLabel([pear], [], 'CHARD', rejected), [])
+  assert.equal(withLabel([pear], [], 'CHARD')[0].label, 'partial')
+  assert.deepEqual(withLabel([pear, plum], visual, 'ORCHARD', rejected), visual)
+  assert.equal(withLabel([pear, plum], visual, 'ORCHARD PEAR', rejected)[0].p, pear)
+})
+
 test('a packet stays separate from a coloured counter even with a hand across the label', () => {
   const pixels = new Uint8ClampedArray(48 * 48 * 4)
   for (let y = 0; y < 48; y++) {
@@ -298,7 +311,7 @@ test('a surface colour needs broad coverage and is circular across red', () => {
         const badge = x >= 12 && x < 36 && y >= 12 && y < 36
         pixels.set([...(badge ? accent : base), 255], 4 * (y * 48 + x))
       }
-    return surfaceHue(pixels, 48, 48)
+    return surface(pixels, 48, 48).hue
   }
   const logo = [247, 175, 29]
   assert.equal(hue([210, 210, 210], logo), undefined)
@@ -309,4 +322,32 @@ test('a surface colour needs broad coverage and is circular across red', () => {
   assert.ok(hueDistance(blue, purple) > 40)
   assert.ok(hueDistance(hue([220, 32, 34], logo), hue([220, 34, 32], logo)) < 3)
   assert.equal(hueDistance(0, undefined), undefined)
+})
+
+test('a shifted, enlarged badge needs both its printed colours and its surrounding material', () => {
+  const blue = [30, 80, 190]
+  const orange = [235, 119, 26]
+  function pack(base, close = false, twoColours = true) {
+    const data = new Uint8ClampedArray(48 * 48 * 4)
+    for (let y = 0; y < 48; y++)
+      for (let x = 0; x < 48; x++) {
+        const inside = close
+          ? x >= 10 && x < 38 && y >= 7 && y < 41
+          : x >= 2 && x < 14 && y >= 12 && y < 30
+        const ink = y < 20 && twoColours ? [239, 226, 31] : [188, 23, 28]
+        data.set([...(inside ? ink : base), 255], 4 * (y * 48 + x))
+      }
+    return { material: surface(data, 48, 48), colours: palette(data, 4) }
+  }
+  const ref = pack(blue)
+  const crop = pack(
+    blue.map((v) => v * 0.6),
+    true,
+  )
+  const other = pack(orange)
+  assert.equal(commonPrint(crop.material, ref.material, ref.colours), true)
+  assert.equal(commonPrint(crop.material, other.material, other.colours), false)
+  assert.equal(commonPrint(pack(blue, true, false).material, ref.material, ref.colours), false)
+  assert.equal(missingColour(crop.material, other.colours), true)
+  assert.equal(commonPrint(undefined, ref.material, ref.colours), false)
 })

@@ -223,13 +223,15 @@ export function overlap(a: Float32Array | null, b: Float32Array | null) {
   return a && b ? a.reduce((sum, n, i) => sum + Math.sqrt(n * b[i]), 0) : null
 }
 
-// Estimate the colour that extends across the package. Limit the vote
-// from each tile so a bright logo or illustration cannot dominate the label.
-export function surfaceHue(pixels: Uint8ClampedArray, width: number, height: number) {
+// Measure the colours spread across the package separately from the print.
+// In close-ups a badge can cover more pixels than the surrounding wrapper.
+export function surface(pixels: Uint8ClampedArray, width: number, height: number) {
   const regions = 16
   const bins = 36
   const votes = new Uint16Array(regions * bins)
   const offsets = new Float32Array(bins)
+  const grid = new Int8Array(48 * 48).fill(-1)
+  const print = new Uint16Array(12 * 12)
   for (let y = 0; y < 48; y++) {
     for (let x = 0; x < 48; x++) {
       const col = Math.floor(((x + 0.5) * width) / 48),
@@ -243,6 +245,15 @@ export function surfaceHue(pixels: Uint8ClampedArray, width: number, height: num
       const angle = Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b)
       const position = (angle * bins) / (2 * Math.PI) + bins
       const bin = Math.round(position)
+      // Count neighbouring contrasting colours at several distances. The same
+      // print can move or change scale when the package turns in the hand.
+      const cell = y * 48 + x
+      const ink = Math.round(position / 3) % 12
+      grid[cell] = ink
+      for (const step of [1, 3, 6]) {
+        if (x >= step) countPair(print, ink, grid[cell - step])
+        if (y >= step) countPair(print, ink, grid[cell - 48 * step])
+      }
       const tile = Math.floor(y / 12) * 4 + Math.floor(x / 12)
       for (let j = -1; j <= 1; j++) {
         const k = (bin + j) % bins
@@ -253,6 +264,7 @@ export function surfaceHue(pixels: Uint8ClampedArray, width: number, height: num
   }
   let best = 0
   let hue: number | undefined
+  const fields = new Set<number>()
   for (let bin = 0; bin < bins; bin++) {
     let area = 0,
       spread = 0
@@ -262,12 +274,61 @@ export function surfaceHue(pixels: Uint8ClampedArray, width: number, height: num
       spread += Math.min(n, 48)
     }
     const support = spread + 0.15 * area
+    // Keep secondary fields when glare or shadows make the leading hue unstable.
+    if (area >= 48 * 48 * 0.17 && spread >= 48 * 7) fields.add(Math.round(bin / 3) % 12)
     if (area >= 48 * 48 * 0.24 && spread >= 48 * 9 && support > best) {
       best = support
       hue = ((bin + offsets[bin] / area) * 10 + 360) % 360
     }
   }
-  return hue
+  return { hue, fields, print }
+}
+
+function distinct(a: number, b: number) {
+  const gap = Math.abs(a - b)
+  return gap >= 2 && gap <= 10
+}
+
+function pairIndex(a: number, b: number) {
+  return Math.min(a, b) * 12 + Math.max(a, b)
+}
+
+function countPair(print: Uint16Array, a: number, b: number) {
+  if (b >= 0 && distinct(a, b)) print[pairIndex(a, b)]++
+}
+
+type Surface = ReturnType<typeof surface>
+
+function containsColour(saved: Float32Array, field: number) {
+  const adjacent = saved[(field + 11) % 12] + saved[(field + 1) % 12]
+  return saved[field] + 0.25 * adjacent >= 0.075
+}
+
+// Two adjacent inks plus a separate, broadly visible wrapper colour.
+// A shared logo or a large patch of the right colour alone is insufficient.
+export function commonPrint(query: Surface | undefined, ref: Surface, saved: Float32Array | null) {
+  if (query?.hue === undefined || ref?.hue === undefined) return false
+  const field = Math.round(ref.hue / 30) % 12
+  if (!query.fields.has(field)) return false
+  // A prominent colour must also appear in the reference, even if it is
+  // just one of the printed accents in the wider view.
+  const primary = Math.round(query.hue / 30) % 12
+  if (
+    distinct(field, primary) &&
+    (!saved || !containsColour(saved, primary) || ref.print[pairIndex(field, primary)] < 24)
+  )
+    return false
+  for (let i = 0; i < ref.print.length; i++) {
+    if (ref.print[i] < 24 || query.print[i] < 24 || Math.max(ref.print[i], query.print[i]) < 96) continue
+    if (distinct(field, Math.floor(i / 12)) && distinct(field, i % 12)) return true
+  }
+  return false
+}
+
+export function missingColour(query: Surface | undefined, saved: Float32Array | null) {
+  if (!query || !saved) return false
+  for (const field of query.fields) if (!containsColour(saved, field)) return true
+  return false
 }
 
 export function hueDistance(a?: number, b?: number) {
@@ -301,11 +362,29 @@ export function foreground(pixels: ArrayLike<number>, side: number, stride: numb
 export function tone(a: number[], b: number[]) {
   return Math.exp(-Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 75)
 }
+
+// Read several samples per cell. A single extreme canvas reduction can
+// preserve edge stripes in WebKit that aren't part of the package layout.
+const samples = 4
+function readGrid(ctx: CanvasRenderingContext2D) {
+  const { width, height } = ctx.canvas
+  const pixels = ctx.getImageData(0, 0, width, height).data
+  const cells = width / samples
+  const rgb = Array<number>(cells * (height / samples) * 3).fill(0)
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      const j = (Math.floor(y / samples) * cells + Math.floor(x / samples)) * 3
+      for (let k = 0; k < 3; k++) rgb[j + k] += pixels[i + k] / samples ** 2
+    }
+  return rgb
+}
+
 // Keep a small download budget but compare the layout at several framing
 // scales before pruning. This uses only the existing low-resolution grids.
 function layoutViews(image: HTMLCanvasElement) {
   const c = document.createElement('canvas')
-  c.width = c.height = gridSide
+  c.width = c.height = gridSide * samples
   const ctx = c.getContext('2d', { willReadFrequently: true })!
   ctx.imageSmoothingQuality = 'high'
   const views: number[][] = []
@@ -314,37 +393,93 @@ function layoutViews(image: HTMLCanvasElement) {
       for (const ratio of [0.42, 0.68, 1, 1.5, 2.4, 3.5]) {
         const w = (gridSide / scale) * Math.max(1, 1 / ratio),
           h = (gridSide / scale) * Math.max(1, ratio)
-        ctx.setTransform(1, 0, 0, 1, gridSide / 2, gridSide / 2)
+        ctx.setTransform(samples, 0, 0, samples, c.width / 2, c.height / 2)
         ctx.fillStyle = '#888'
         ctx.fillRect(-gridSide / 2, -gridSide / 2, gridSide, gridSide)
         ctx.rotate(angle)
         ctx.drawImage(image, -w / 2, -h / 2, w, h)
-        const rgb = Array.from(ctx.getImageData(0, 0, gridSide, gridSide).data).filter(
-          (_, i) => i % 4 !== 3,
-        )
-        const grid = normalizedGrid(rgb)
+        const grid = normalizedGrid(readGrid(ctx))
         if (grid) views.push(grid)
       }
     }
   }
   return views
 }
+
+// For close-ups the visible part may be off-centre in the stored photo.
+// Shrink the query once per scale and slide it over the existing 10×10 grid.
+function closeViews(image: HTMLCanvasElement) {
+  const c = document.createElement('canvas')
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  return [
+    [4, 4],
+    [4, 6],
+    [6, 4],
+    [5, 5],
+    [7, 7],
+  ].map(([w, h]) => {
+    c.width = w * samples
+    c.height = h * samples
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(image, 0, 0, c.width, c.height)
+    const rgb = readGrid(ctx)
+    const mean = rgb.reduce((a, b) => a + b) / rgb.length
+    const centered = rgb.map((v) => v - mean)
+    const norm = Math.max(1, Math.hypot(...centered))
+    return { w, h, grid: centered.map((v) => v / norm) }
+  })
+}
+
+function closeScore(ref: number[], views: ReturnType<typeof closeViews>) {
+  let score = 0
+  for (const { w, h, grid } of views) {
+    for (let y = 0; y <= gridSide - h; y++) {
+      for (let x = 0; x <= gridSide - w; x++) {
+        let dot = 0,
+          sum = 0,
+          square = 0
+        for (let row = 0, k = 0; row < h; row++) {
+          let j = ((y + row) * gridSide + x) * 3
+          for (let col = 0; col < w * 3; col++) {
+            const v = ref[j++]
+            dot += grid[k++] * v
+            sum += v
+            square += v * v
+          }
+        }
+        // The query already has zero mean. Normalize the reference window
+        // without allocating a new grid for every offset and every product.
+        const variance = square - (sum * sum) / grid.length
+        if (variance > 8 ** 2 * grid.length) score = Math.max(score, dot / Math.sqrt(variance))
+      }
+    }
+  }
+  return score
+}
+
 export function shortlist(
   items: Product[],
   visual: Match[],
   colours: Float32Array | null,
   image?: HTMLCanvasElement,
   colour?: number[],
+  pack?: { fields: ReadonlySet<number>; clipped: boolean },
 ) {
   const photos = items.filter((p) => p.photo)
   if (photos.length <= 16) return photos
   const layouts = image ? layoutViews(image) : []
+  const close = image ? closeViews(image) : []
+  const crops = close.length
+    ? photos
+        .flatMap((p) => (p.signature ? [{ p, score: closeScore(p.signature, close) }] : []))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4)
+    : []
   const ranked = layouts.length
     ? photos
         .map((p) => ({ p, score: p.signature ? best(layouts, normalizedGrid(p.signature)) : 0 }))
         .sort((a, b) => b.score - a.score)
         .slice(0, 10)
-        .map((m) => m.p)
     : []
   const tones = colour
     ? photos
@@ -358,18 +493,37 @@ export function shortlist(
     : []
   // On a plain background the centre can be just a small coloured logo.
   // Reserve candidates from the full frame as well, within the same download limit.
-  const scene =
-    colour && image
-      ? palette(image.getContext('2d')!.getImageData(0, 0, image.width, image.height).data, 16)
-      : null
+  const scene = image
+    ? palette(image.getContext('2d')!.getImageData(0, 0, image.width, image.height).data, 16)
+    : null
   const palettes = photos.map((p) => ({ p, bins: p.signature ? palette(p.signature, 3) : null }))
   const byColour = (query: Float32Array | null) =>
     palettes
-      .map(({ p, bins }) => ({ p, score: overlap(query, bins) ?? 0 }))
+      .map(({ p, bins }) => ({ p, bins, score: overlap(query, bins) ?? 0 }))
       .sort((a, b) => b.score - a.score)
   const focused = byColour(colours)
   const full = scene ? byColour(scene) : []
-  const selected = new Set([...visual.map((m) => m.p).filter((p) => p.photo), ...tones, ...ranked])
+  // Reserve a place for a good example of each prominent colour before
+  // filling the download budget with similar layouts and shared logos.
+  const selected = new Set([...visual.map((m) => m.p).filter((p) => p.photo), ...tones])
+  for (const field of pack?.fields ?? []) {
+    if (!colours || colours[field] < 0.12) continue
+    let highest = 0
+    let leader: Product | undefined
+    for (const { p, bins, score } of focused) {
+      const support = (bins?.[field] ?? 0) * score
+      if (support > highest) {
+        highest = support
+        leader = p
+      }
+    }
+    if (leader) selected.add(leader)
+  }
+  // If the wrapper reaches the edge or a detail is a strong match,
+  // keep both partial and whole views. Leave room for the two palettes.
+  const cropped = pack?.clipped || crops[0]?.score >= 0.85
+  const views = cropped ? [...ranked.slice(0, 7), ...crops] : ranked
+  for (const { p } of views) selected.add(p)
   for (let i = 0; i < focused.length && selected.size < 16; i++) {
     if (full[i]) selected.add(full[i].p)
     selected.add(focused[i].p)
@@ -421,7 +575,12 @@ export function nearWord(a: string, b: string) {
   )
 }
 
-export function withLabel(items: Product[], visual: Match[], label?: string): Match[] {
+export function withLabel(
+  items: Product[],
+  visual: Match[],
+  label?: string,
+  conflicts?: ReadonlySet<string>,
+): Match[] {
   if (!label) return visual
   const words = (s: string): string[] =>
     searchName(s)
@@ -429,6 +588,8 @@ export function withLabel(items: Product[], visual: Match[], label?: string): Ma
       .replace(/(\d)\s+(kg|g|l|ml|cl)\b/g, '$1$2')
       .match(/\d+(?:\.\d+)?(?:kg|g|l|ml|cl)?|\p{L}+/gu) ?? []
   const seen = [...new Set(words(label))]
+  const lead = visual[0]?.p
+  const leadWords = lead ? productNames(lead).flatMap(words) : []
   const eligible = items.flatMap((p) => {
     const names = productNames(p).map(words)
     const sizes = names.flat().filter((word) => /^\d+(?:[.,]\d+)?(?:kg|g|l|ml|cl)$/.test(word))
@@ -441,6 +602,8 @@ export function withLabel(items: Product[], visual: Match[], label?: string): Ma
     const hits = eligible.flatMap(({ p, names, score }) => {
       const matched = names.filter(
         (tokens) =>
+          // A brand alone cannot move a different variant above the photo match.
+          !(tokens.length === 1 && p !== lead && leadWords.includes(tokens[0])) &&
           tokens.some((s) => /^\p{L}{4,}$/u.test(s)) &&
           tokens.every((s) => (exact ? seen.includes(s) : seen.some((word) => nearWord(word, s)))),
       )
@@ -461,7 +624,7 @@ export function withLabel(items: Product[], visual: Match[], label?: string): Ma
   const letters = seen.filter((word) => /^\p{L}{4,}$/u.test(word))
   const partial = eligible
     .flatMap(({ p, names, score }) => {
-      if (visual.length && !score) return []
+      if (!score && (visual.length || conflicts?.has(p.id))) return []
       const tokens = names.flat()
       const pieces = letters.filter((piece) =>
         tokens.some((word) => word !== piece && word.includes(piece) && piece.length * 2 >= word.length),

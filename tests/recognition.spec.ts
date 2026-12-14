@@ -48,6 +48,75 @@ async function save(page: Page, name: string) {
   await click(page, 'Add 6 units')
 }
 
+test('a camera close-up with no words matches the wrapper as well as the shared badge', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  const photos = await page.evaluate(() => {
+    function pack(colour: string, close = false) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 480
+      canvas.height = 760
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = close ? '#f3ece7' : '#4b4d51'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.translate(close ? 440 : 240, close ? 380 : 320)
+      if (close) ctx.scale(1.85, 1.85)
+      ctx.fillStyle = colour
+      ctx.fillRect(-220, -80, 440, 160)
+      ctx.fillStyle = '#edd720'
+      ctx.fillRect(-170, -50, 124, 100)
+      ctx.fillStyle = '#c81720'
+      ctx.fillRect(-158, -12, 100, 45)
+      return canvas
+    }
+    const blue = '#245ac0'
+    const getUserMedia = async () => {
+      const frame = pack(blue, true)
+      const stream = frame.captureStream(10)
+      const ctx = frame.getContext('2d')!
+      const timer = setInterval(() => {
+        if (stream.active) ctx.drawImage(frame, 0, 0)
+        else clearInterval(timer)
+      }, 80)
+      return stream
+    }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia, enumerateDevices: async () => [] },
+    })
+    return [blue, '#eb771a'].map((colour) => pack(colour).toDataURL('image/jpeg').split(',')[1])
+  })
+  // Block before the second Add can populate the in-memory model cache.
+  await page.route('**/*.tflite', (route) => route.abort())
+  await page.route('**/assets/labelReader-*', (route) => route.abort())
+  for (const [i, name] of ['Blue pack', 'Orange pack'].entries()) {
+    await click(page, 'Add')
+    await page
+      .locator('input[type=file]')
+      .last()
+      .setInputFiles({
+        name: 'item.jpg',
+        mimeType: 'image/jpeg',
+        buffer: Buffer.from(photos[i], 'base64'),
+      })
+    if (i) {
+      await expect(page.locator('.review')).toBeVisible()
+      await click(page, 'New product')
+    }
+    await save(page, name)
+  }
+  await click(page, 'Sell')
+  await click(page, 'Take photo')
+  await page.waitForFunction(() => document.querySelector('video')?.readyState! >= 2)
+  await click(page, 'Capture photo')
+  await expect(page.getByText('Photo check incomplete.')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('.product strong')).toHaveText(['Blue pack'])
+  await expect(page.getByText('Less certain · Check the label')).toBeVisible()
+  await click(page, 'Back')
+  await expect(page.locator('.product b')).toHaveText(['6', '6'])
+})
+
 test('small wrappers against different backgrounds stay selectable without a label reader', async ({
   page,
 }, info) => {
@@ -104,7 +173,12 @@ test('local label reading finds an unpictured item, with manual sale confirmatio
   await click(page, 'Sell')
   await page.route('**/assets/labelReader-*', (route) => route.abort())
   await shot(page, '#ffffff', 'CAFE ROYAL')
-  await expect(page.getByText('No suggestions')).toBeVisible()
+  await expect(page.getByText('Label reader unavailable.')).toBeVisible()
+  await expect(page.getByText('No suggestions')).toHaveCount(0)
+  await page.unroute('**/assets/labelReader-*')
+  await click(page, 'Retry this photo')
+  await expect(page.locator('.similarity')).toHaveText('Name on label', { timeout: 15000 })
+  await expect(page.getByText('Retry this photo')).toHaveCount(0)
   await page.getByLabel('Name or code').fill('cafe')
   await click(page, /Café Royal/)
   await click(page, /Sell 1 unit/)
@@ -229,9 +303,21 @@ test('a blocked model download leaves manual search available without suggesting
   })
   await click(page, 'Sell')
   await shot(page, '#7bc850', '', true)
-  await expect(page.getByText('No suggestions')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Photo comparison incomplete.')).toBeVisible({ timeout: 15000 })
   expect(blocked).toBe(true)
+  await expect(page.getByText('No suggestions')).toHaveCount(0)
   await expect(page.locator('.product')).toHaveCount(0)
+  await click(page, 'Passer en français')
+  await expect(page.getByText('Comparaison des photos incomplète.')).toBeVisible()
+  await expect(page.getByText('Réessayer avec cette photo')).toBeVisible()
+  await click(page, 'Switch to English')
+  await page.unroute('**/*.tflite')
+  await click(page, 'Retry this photo')
+  await expect(page.getByText('No suggestions')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Retry this photo')).toHaveCount(0)
+  await expect(page.locator('.product')).toHaveCount(0)
+  await click(page, 'Clear photo')
+  await expect(page.locator('.review')).toHaveCount(0)
   await page.getByLabel('Name or code').fill('Cashew')
   await expect(page.locator('.product strong')).toHaveText('Cashew')
   await click(page, 'Back')
@@ -436,10 +522,11 @@ test('shared artwork does not identify a different colour variant, even without 
   await click(page, 'Sell')
   for (const i of [2, 3, 4, 5, 6]) {
     await load(i)
-    await expect(page.getByText('None of these')).toBeVisible({ timeout: 18000 })
+    const expected = i === 2 || i === 6 ? ['Second'] : i === 5 ? ['First'] : []
+    await expect(page.getByText('Label reader unavailable.')).toBeVisible({ timeout: 18000 })
     const results = await page.locator('.product strong').allTextContents()
-    expect.soft(results, 'view ' + i).toEqual(i === 2 || i === 6 ? ['Second'] : i === 5 ? ['First'] : [])
-    await click(page, 'None of these')
+    expect(results, 'view ' + i).toEqual(expected)
+    await click(page, expected.length ? 'None of these' : 'Clear photo')
   }
   await click(page, 'Back')
   await expect(page.locator('.product b')).toHaveText(['6', '6'])

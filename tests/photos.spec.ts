@@ -88,7 +88,7 @@ test('photo ranking across five variations plus unknown and blank frames', async
         rank: results.indexOf(products[index]) + 1,
         count: results.length,
       })
-      await click('Aucun de ces produits')
+      await click(results.length ? 'Aucun de ces produits' : 'Effacer la photo')
       await expect(page.locator('.review')).toHaveCount(0)
     }
   }

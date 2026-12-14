@@ -4,10 +4,11 @@ import { focusedImage, locate, photoFrame } from './focus.ts'
 type Reading = { text?: string; name?: string }
 
 // Bind all results to the exact image so a retake cannot inherit a previous name.
-export function useLabel(url?: string) {
-  const [result, setResult] = useState<Reading & { url: string }>()
-  const done = result?.url === url
+export function useLabel(url?: string, attempt = 0) {
+  const [result, setResult] = useState<Reading & { url: string; attempt: number }>()
+  const done = result?.url === url && result?.attempt === attempt
   useEffect(() => {
+    if (!url) setResult(undefined)
     if (!url || done) return
     let worker: Worker | undefined
     let stopped = false
@@ -18,7 +19,7 @@ export function useLabel(url?: string) {
       worker?.terminate()
     }
     function finish(reading: Reading) {
-      if (!stopped && url) setResult({ url, ...reading })
+      if (!stopped && url) setResult({ url, attempt, ...reading })
       stop()
     }
     photoFrame(url)
@@ -36,9 +37,11 @@ export function useLabel(url?: string) {
       })
       .catch(() => finish({}))
     return stop
-  }, [url, done])
+  }, [url, done, attempt])
   return {
     reading: !!url && !done,
+    // A completed read with no legible words returns an empty string.
+    unavailable: done && result.text === undefined,
     label: done ? result?.text : undefined,
     name: done ? result?.name : undefined,
   }

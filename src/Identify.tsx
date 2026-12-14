@@ -35,6 +35,7 @@ export function Identify({
 }) {
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<Input>()
+  const [attempt, setAttempt] = useState(0)
   const [dismissed, setDismissed] = useState(false)
   const [error, setError] = useState<'archived' | 'shared' | 'carton' | 'unknown' | 'empty'>()
   const [query, setQuery] = useState(initialQuery ?? '')
@@ -82,9 +83,11 @@ export function Identify({
     [active, photo],
   )
   const similar = visual.length > 1 && visual[0].score - visual[1].score < 0.06
-  const { reading, label } = useLabel(photo?.photo)
-  const { checking, scores } = useVision(photo, active, visual)
-  const matches = checking || reading ? [] : withLabel(active, refine(active, visual, scores), label)
+  const { reading, label, unavailable } = useLabel(photo?.photo, attempt)
+  const { checking, scores, conflicts, incomplete } = useVision(photo, active, visual, attempt)
+  const limited = incomplete || unavailable
+  const matches =
+    checking || reading ? [] : withLabel(active, refine(active, visual, scores), label, conflicts)
   const weak = matches.findIndex((m) => m.label !== true && m.score < strongMatch)
   const exactResults = text ? searchProducts(active, text) : []
   const terms = searchName(text).split(' ')
@@ -221,14 +224,14 @@ export function Identify({
           {t('Nouveau produit', 'New product')}
         </button>
       )}
-      {photo && !checking && !reading && weak !== 0 && (
+      {photo && !checking && !reading && weak !== 0 && (!limited || !!results.length) && (
         <h3>
           {results.length
             ? t('Correspondances possibles', 'Possible matches')
             : t('Aucune suggestion', 'No suggestions')}
         </h3>
       )}
-      {photo && !checking && !reading && !results.length && (
+      {photo && !checking && !reading && !limited && !results.length && (
         <p>
           {!active.some((item) => item.signature)
             ? t(
@@ -257,6 +260,25 @@ export function Identify({
           />
         </Fragment>
       ))}
+      {photo && !checking && !reading && limited && (
+        <div>
+          <p role="status">
+            {incomplete && unavailable
+              ? t('Analyse de la photo incomplète.', 'Photo check incomplete.')
+              : incomplete
+                ? t('Comparaison des photos incomplète.', 'Photo comparison incomplete.')
+                : t('Lecture de l’étiquette indisponible.', 'Label reader unavailable.')}
+          </p>
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            {t('Réessayer avec cette photo', 'Retry this photo')}
+          </button>
+        </div>
+      )}
       {pending && !dismissed && !checking && !reading && (
         <button
           className="link"
@@ -267,7 +289,9 @@ export function Identify({
             setQuery('')
           }}
         >
-          {t('Aucun de ces produits', 'None of these')}
+          {sell && !results.length
+            ? t('Effacer la photo', 'Clear photo')
+            : t('Aucun de ces produits', 'None of these')}
         </button>
       )}
       {checking ? (
