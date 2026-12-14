@@ -79,6 +79,23 @@ export function subject(data: Uint8ClampedArray): Region | undefined {
         }
       }
     }
+    if (kind === 1 && queue.length >= cells * 0.025) {
+      // Narrow attachments can pull the bounding box away from the product.
+      const across = new Uint8Array(side),
+        down = new Uint8Array(side)
+      for (const cell of queue) {
+        across[Math.floor(cell / side)]++
+        down[cell % side]++
+      }
+      const trim = (counts: Uint8Array) => {
+        const min = Math.max(...counts) * 0.55
+        const start = counts.findIndex((n) => n >= min)
+        const end = counts.reduce((last, n, i) => (n >= min ? i + 1 : last), 0)
+        return [start, end]
+      }
+      if (bottom - top > right - left) [left, right] = trim(down)
+      else [top, bottom] = trim(across)
+    }
     const w = right - left,
       h = bottom - top
     if (queue.length < cells * 0.025 || w < 4 || h < 4 || nearest > 0.08 || w * h > cells * 0.9) continue

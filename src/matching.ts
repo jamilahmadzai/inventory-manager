@@ -147,7 +147,13 @@ function rotations(view: number[] | null) {
 
 function best(views: number[][], ref: number[] | null) {
   if (!ref) return 0
-  return Math.max(0, ...views.map((v) => ref.reduce((sum, n, i) => sum + n * v[i], 0)))
+  let bestScore = 0
+  for (const view of views) {
+    let score = 0
+    for (let i = 0; i < ref.length; i++) score += ref[i] * view[i]
+    bestScore = Math.max(bestScore, score)
+  }
+  return bestScore
 }
 
 // Compare the proportion of the frame occupied by each side, even after a quarter turn.
@@ -217,17 +223,158 @@ export function overlap(a: Float32Array | null, b: Float32Array | null) {
   return a && b ? a.reduce((sum, n, i) => sum + Math.sqrt(n * b[i]), 0) : null
 }
 
-// Rank the whole catalogue without downloading every saved photo. Reserve space
-// for layout matches even when lighting has changed the apparent colour.
-export function shortlist(items: Product[], visual: Match[], colours: Float32Array | null) {
+// Estimate the colour that extends across the package. Limit the vote
+// from each tile so a bright logo or illustration cannot dominate the label.
+export function surfaceHue(pixels: Uint8ClampedArray, width: number, height: number) {
+  const regions = 16
+  const bins = 36
+  const votes = new Uint16Array(regions * bins)
+  const offsets = new Float32Array(bins)
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 48; x++) {
+      const col = Math.floor(((x + 0.5) * width) / 48),
+        row = Math.floor(((y + 0.5) * height) / 48)
+      const i = 4 * (row * width + col)
+      const r = pixels[i],
+        g = pixels[i + 1],
+        b = pixels[i + 2]
+      const high = Math.max(r, g, b)
+      if (high - Math.min(r, g, b) < Math.max(36, high * 0.28)) continue
+      const angle = Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b)
+      const position = (angle * bins) / (2 * Math.PI) + bins
+      const bin = Math.round(position)
+      const tile = Math.floor(y / 12) * 4 + Math.floor(x / 12)
+      for (let j = -1; j <= 1; j++) {
+        const k = (bin + j) % bins
+        votes[k * regions + tile]++
+        offsets[k] += position - bin - j
+      }
+    }
+  }
+  let best = 0
+  let hue: number | undefined
+  for (let bin = 0; bin < bins; bin++) {
+    let area = 0,
+      spread = 0
+    for (let tile = 0; tile < regions; tile++) {
+      const n = votes[bin * regions + tile]
+      area += n
+      spread += Math.min(n, 48)
+    }
+    const support = spread + 0.15 * area
+    if (area >= 48 * 48 * 0.24 && spread >= 48 * 9 && support > best) {
+      best = support
+      hue = ((bin + offsets[bin] / area) * 10 + 360) % 360
+    }
+  }
+  return hue
+}
+
+export function hueDistance(a?: number, b?: number) {
+  if (a === undefined || b === undefined) return
+  const distance = Math.abs(a - b)
+  return Math.min(distance, 360 - distance)
+}
+
+// On a uniform background the foreground tone can distinguish objects
+// with little or no print, even when the visible face has changed.
+export function foreground(pixels: ArrayLike<number>, side: number, stride: number) {
+  const edge: number[] = []
+  for (let i = 0; i < side * side; i++) {
+    const x = i % side,
+      y = Math.floor(i / side)
+    if (x && x < side - 1 && y && y < side - 1) continue
+    edge.push((pixels[i * stride] + pixels[i * stride + 1] + pixels[i * stride + 2]) / 3)
+  }
+  const background = edge.sort((a, b) => a - b)[Math.floor(edge.length / 2)]
+  if (edge.filter((n) => Math.abs(n - background) < 10).length < edge.length * 0.68) return
+  const mean = [0, 0, 0]
+  let count = 0
+  for (let i = 0; i < pixels.length; i += stride) {
+    if (Math.abs((pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3 - background) < 20) continue
+    for (let k = 0; k < 3; k++) mean[k] += pixels[i + k]
+    count++
+  }
+  if (count < side * side * 0.04 || count > side * side * 0.85) return
+  return mean.map((n) => n / count)
+}
+export function tone(a: number[], b: number[]) {
+  return Math.exp(-Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 75)
+}
+// Keep a small download budget but compare the layout at several framing
+// scales before pruning. This uses only the existing low-resolution grids.
+function layoutViews(image: HTMLCanvasElement) {
+  const c = document.createElement('canvas')
+  c.width = c.height = gridSide
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.imageSmoothingQuality = 'high'
+  const views: number[][] = []
+  for (const angle of [0, 0.28, -0.28]) {
+    for (const scale of [0.55, 0.8, 1]) {
+      for (const ratio of [0.42, 0.68, 1, 1.5, 2.4, 3.5]) {
+        const w = (gridSide / scale) * Math.max(1, 1 / ratio),
+          h = (gridSide / scale) * Math.max(1, ratio)
+        ctx.setTransform(1, 0, 0, 1, gridSide / 2, gridSide / 2)
+        ctx.fillStyle = '#888'
+        ctx.fillRect(-gridSide / 2, -gridSide / 2, gridSide, gridSide)
+        ctx.rotate(angle)
+        ctx.drawImage(image, -w / 2, -h / 2, w, h)
+        const rgb = Array.from(ctx.getImageData(0, 0, gridSide, gridSide).data).filter(
+          (_, i) => i % 4 !== 3,
+        )
+        const grid = normalizedGrid(rgb)
+        if (grid) views.push(grid)
+      }
+    }
+  }
+  return views
+}
+export function shortlist(
+  items: Product[],
+  visual: Match[],
+  colours: Float32Array | null,
+  image?: HTMLCanvasElement,
+  colour?: number[],
+) {
   const photos = items.filter((p) => p.photo)
   if (photos.length <= 16) return photos
-  const sorted = photos
-    .map((p) => ({ p, score: p.signature ? (overlap(colours, palette(p.signature, 3)) ?? 0) : 0 }))
-    .sort((a, b) => b.score - a.score)
-  return [
-    ...new Set([...visual.map((m) => m.p).filter((p) => p.photo), ...sorted.map((m) => m.p)]),
-  ].slice(0, 16)
+  const layouts = image ? layoutViews(image) : []
+  const ranked = layouts.length
+    ? photos
+        .map((p) => ({ p, score: p.signature ? best(layouts, normalizedGrid(p.signature)) : 0 }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 10)
+        .map((m) => m.p)
+    : []
+  const tones = colour
+    ? photos
+        .flatMap((p) => {
+          const ref = p.signature && foreground(p.signature, gridSide, 3)
+          return ref ? [{ p, score: tone(colour, ref) }] : []
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 7)
+        .map((m) => m.p)
+    : []
+  // On a plain background the centre can be just a small coloured logo.
+  // Reserve candidates from the full frame as well, within the same download limit.
+  const scene =
+    colour && image
+      ? palette(image.getContext('2d')!.getImageData(0, 0, image.width, image.height).data, 16)
+      : null
+  const palettes = photos.map((p) => ({ p, bins: p.signature ? palette(p.signature, 3) : null }))
+  const byColour = (query: Float32Array | null) =>
+    palettes
+      .map(({ p, bins }) => ({ p, score: overlap(query, bins) ?? 0 }))
+      .sort((a, b) => b.score - a.score)
+  const focused = byColour(colours)
+  const full = scene ? byColour(scene) : []
+  const selected = new Set([...visual.map((m) => m.p).filter((p) => p.photo), ...tones, ...ranked])
+  for (let i = 0; i < focused.length && selected.size < 16; i++) {
+    if (full[i]) selected.add(full[i].p)
+    selected.add(focused[i].p)
+  }
+  return [...selected].slice(0, 16)
 }
 
 // When the model is unavailable keep only strong visual leads. If a detailed
@@ -241,8 +388,9 @@ export function refine(items: Product[], visual: Match[], scores?: Map<string, n
       const grid = visual.find((m) => m.p === p)?.score ?? 0
       if (model === undefined) return grid >= fallback ? [{ p, score: grid }] : []
       if (model < 0.58) return []
-      const score = Math.max(model, Math.min(grid, model + 0.12))
-      return [{ p, score }]
+      // The grid already selected the shortlist. It must not move a
+      // weaker match above a better detailed comparison.
+      return [{ p, score: model }]
     })
     .sort((a, b) => b.score - a.score)
   return ranked.filter((m) => m.score >= ranked[0].score - 0.1).slice(0, 3)

@@ -1,7 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { subject } from '../src/focus.ts'
-import { palette, shortlist, refine, candidates, withLabel, strongMatch } from '../src/matching.ts'
+import {
+  surfaceHue,
+  hueDistance,
+  foreground,
+  tone,
+  palette,
+  shortlist,
+  refine,
+  candidates,
+  withLabel,
+  strongMatch,
+} from '../src/matching.ts'
 
 test('flat colours cannot identify a product, even when the reference is the same colour', () => {
   const red = Array.from({ length: 100 }, () => [240, 15, 20]).flat()
@@ -217,4 +228,85 @@ test('whole words win over typos and partly covered labels use both saved names'
   assert.deepEqual(withLabel([{ name: 'Zucker 1kg' }], [], 'CKER 2kg'), [])
   const other = [{ p: crackers, score: 0.9 }]
   assert.deepEqual(withLabel([sugar, crackers], other, 'FINADE'), other)
+})
+
+test('a narrow attachment does not stretch a wide or tall product toward the frame edge', () => {
+  for (const transpose of [true, false]) {
+    const pixels = new Uint8ClampedArray(48 * 48 * 4)
+    for (let y = 0; y < 48; y++)
+      for (let x = 0; x < 48; x++) {
+        const centre = x >= 4 && x < 44 && y >= 19 && y < 29
+        const extra = x >= 4 && x < 12 && y >= 12 && y < 36
+        pixels.set(
+          [...(centre ? [60, 160, 190] : extra ? [185, 118, 86] : [105, 105, 105]), 255],
+          4 * (transpose ? x * 48 + y : y * 48 + x),
+        )
+      }
+    const wide = { x: 4 / 48, y: 19 / 48, w: 40 / 48, h: 10 / 48 }
+    assert.deepEqual(subject(pixels), transpose ? { x: wide.y, y: wide.x, w: wide.h, h: wide.w } : wide)
+  }
+})
+
+test('coarse grid order cannot override the verified alignment, including near ties', () => {
+  const first = { id: 'a' },
+    second = { id: 'b' }
+  const rough = [{ p: first, score: 0.95 }]
+  for (const order of [
+    [first, second],
+    [second, first],
+  ]) {
+    const ranked = refine(
+      order,
+      rough,
+      new Map([
+        ['a', 0.86],
+        ['b', 0.92],
+      ]),
+    )
+    assert.deepEqual(
+      ranked.map((m) => m.p),
+      [second, first],
+    )
+  }
+})
+
+test('foreground tone ignores a plain background and rejects a blank or cluttered frame', () => {
+  const block = (bg) =>
+    Array.from({ length: 100 }, (_, i) =>
+      i % 10 >= 2 && i % 10 < 8 && i >= 20 && i < 80 ? [65, 73, 81] : [bg, bg, bg],
+    ).flat()
+  const dark = foreground(block(8), 10, 3)
+  assert.deepEqual(dark, [65, 73, 81])
+  assert.equal(tone(dark, foreground(block(250), 10, 3)), 1)
+  assert.ok(tone(dark, [195, 195, 182]) < 0.2)
+  assert.equal(foreground(Array(300).fill(50), 10, 3), undefined)
+  assert.equal(
+    foreground(
+      Array.from({ length: 300 }, (_, i) => (i % 2) * 255),
+      10,
+      3,
+    ),
+    undefined,
+  )
+})
+
+test('a surface colour needs broad coverage and is circular across red', () => {
+  function hue(base, accent) {
+    const pixels = new Uint8ClampedArray(48 * 48 * 4)
+    for (let y = 0; y < 48; y++)
+      for (let x = 0; x < 48; x++) {
+        const badge = x >= 12 && x < 36 && y >= 12 && y < 36
+        pixels.set([...(badge ? accent : base), 255], 4 * (y * 48 + x))
+      }
+    return surfaceHue(pixels, 48, 48)
+  }
+  const logo = [247, 175, 29]
+  assert.equal(hue([210, 210, 210], logo), undefined)
+  const blue = hue([50, 78, 196], logo)
+  const dark = hue([25, 39, 98], logo)
+  const purple = hue([152, 60, 170], logo)
+  assert.ok(hueDistance(blue, dark) < 1)
+  assert.ok(hueDistance(blue, purple) > 40)
+  assert.ok(hueDistance(hue([220, 32, 34], logo), hue([220, 34, 32], logo)) < 3)
+  assert.equal(hueDistance(0, undefined), undefined)
 })

@@ -292,3 +292,155 @@ test('a visible word ending can suggest a product without a photo match or a sal
   await click(page, 'Back')
   await expect(page.locator('.product b')).toHaveText('6')
 })
+
+test('distinct layouts of the same colours can be matched through a partial obstruction without words', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60000)
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  const input = page.locator('input[type=file]').last()
+  const shots = await page.evaluate(() => {
+    function draw(index: number, query: boolean) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 360
+      canvas.height = 440
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = query ? '#d9d4cc' : '#494646'
+      ctx.fillRect(0, 0, 360, 440)
+      ctx.translate(180, 220)
+      if (query) {
+        ctx.scale(0.82, 0.82)
+        ctx.rotate(0.15)
+      }
+      ctx.fillStyle = '#21468a'
+      ctx.fillRect(-145, -180, 290, 360)
+      ctx.fillStyle = '#fbf7f0'
+      ctx.fillRect(-120, -148, 240, 275)
+      let seed = index + 1
+      function value() {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        return seed >>> 24
+      }
+      for (let j = 0; j < 52; j++) {
+        ctx.fillStyle = ['#157254', '#ed8525', '#14284b'][j % 3]
+        ctx.beginPath()
+        ctx.arc(value() * 0.8 - 102, value() * 0.92 - 130, 5 + (value() % 15), 0, Math.PI * 2)
+        ctx.fill()
+      }
+      if (query) {
+        ctx.fillStyle = '#b18651'
+        ctx.fillRect(-195, -76, 177, 71)
+      }
+      return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
+    }
+    return [draw(0, false), draw(1, false), draw(2, false), draw(2, true)]
+  })
+  const load = (i: number) =>
+    input.setInputFiles({
+      name: 'image.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.from(shots[i], 'base64'),
+    })
+  for (const [i, name] of ['Small', 'Medium', 'Large'].entries()) {
+    await click(page, 'Add')
+    await load(i)
+    if (i) await click(page, 'New product')
+    await save(page, name)
+  }
+  await click(page, 'Sell')
+  await page.route('**/assets/labelReader-*', (route) => route.abort())
+  const requests: string[] = []
+  page.on('request', (req) => {
+    if (req.url().startsWith('http') && (req.method() === 'POST' || !req.url().startsWith(baseURL!)))
+      requests.push(req.url())
+  })
+  await load(3)
+  await expect(page.getByText('None of these')).toBeVisible({ timeout: 18000 })
+  await expect(page.locator('.product strong').first()).toHaveText('Large')
+  await click(page, /^Large/)
+  await expect(page.locator('.balance b')).toHaveText('5')
+  expect(requests).toEqual([])
+})
+
+test('shared artwork does not identify a different colour variant, even without the right item in stock', async ({
+  page,
+}) => {
+  test.setTimeout(60000)
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  const shots = await page.evaluate(() => {
+    function draw(colour: string, close: boolean) {
+      const c = document.createElement('canvas')
+      c.width = 360
+      c.height = 560
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = close ? '#e7e5df' : '#474843'
+      ctx.fillRect(0, 0, c.width, c.height)
+      ctx.translate(close ? 258 : 180, close ? 235 : 320)
+      if (close) ctx.scale(1.37, 1.37)
+      ctx.fillStyle = colour
+      ctx.fillRect(-168, -68, 336, 136)
+      // The bright logo and illustration are the same across the range.
+      ctx.fillStyle = '#ffbc27'
+      ctx.fillRect(-110, -58, 42, 50)
+      ctx.fillStyle = '#bd1b2b'
+      ctx.fillRect(-137, -16, 105, 34)
+      ctx.fillStyle = '#fff'
+      for (let x = -129; x < -40; x += 14) ctx.fillRect(x, -10, 8, 22)
+      ctx.fillStyle = '#ffb541'
+      ctx.beginPath()
+      ctx.arc(44, -10, 53, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = '#c68138'
+      ctx.lineWidth = 4
+      for (let y = -39; y <= 23; y += 13) {
+        ctx.beginPath()
+        ctx.moveTo(11, y)
+        ctx.lineTo(73, y + 4)
+        ctx.stroke()
+      }
+      if (close) {
+        ctx.fillStyle = '#b68766'
+        ctx.fillRect(-201, 42, 118, 64)
+      }
+      return c.toDataURL('image/jpeg', 0.9).split(',')[1]
+    }
+    return [
+      draw('#e8ca32', false),
+      draw('#508ad0', false),
+      draw('#366495', true),
+      draw('#974ca2', true),
+      draw('#974ca2', false),
+      draw('#e8ca32', false),
+      draw('#508ad0', false),
+    ]
+  })
+  const load = (i: number) =>
+    page
+      .locator('input[type=file]')
+      .last()
+      .setInputFiles({
+        name: 'lookup.jpg',
+        mimeType: 'image/jpeg',
+        buffer: Buffer.from(shots[i], 'base64'),
+      })
+  await page.route('**/assets/labelReader-*', (route) => route.abort())
+  for (const [i, name] of ['First', 'Second'].entries()) {
+    await click(page, 'Add')
+    await load(i)
+    if (i) await click(page, 'New product')
+    await save(page, name)
+  }
+  await click(page, 'Sell')
+  for (const i of [2, 3, 4, 5, 6]) {
+    await load(i)
+    await expect(page.getByText('None of these')).toBeVisible({ timeout: 18000 })
+    const results = await page.locator('.product strong').allTextContents()
+    expect.soft(results, 'view ' + i).toEqual(i === 2 || i === 6 ? ['Second'] : i === 5 ? ['First'] : [])
+    await click(page, 'None of these')
+  }
+  await click(page, 'Back')
+  await expect(page.locator('.product b')).toHaveText(['6', '6'])
+})
