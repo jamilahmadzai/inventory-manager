@@ -1,10 +1,10 @@
 import { useState } from 'react'
+import { limits } from './limits.ts'
 import { Search, Plus } from 'lucide-react'
 import {
   codeKey,
   findCode,
   isShared,
-  normalized,
   searchName,
   searchProducts,
   type Mode,
@@ -21,23 +21,24 @@ export function Identify({
   items,
   select,
   previousCode,
+  initialQuery,
 }: UI & {
   items: Product[]
   mode: Mode
   select: (s: Selection) => void
   previousCode?: string
+  initialQuery?: string
 }) {
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<Input>()
   const [dismissed, setDismissed] = useState(false)
   const [error, setError] = useState<'archived' | 'shared' | 'carton' | 'unknown' | 'empty'>()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery ?? '')
   const sell = mode === 'sell'
   const active = items.filter((p) => !p.archived)
   const text = query.trim()
   function identify(input: Input, live = false) {
     setError(undefined)
-    if (live) setPending(undefined)
     if (!input.code) setDismissed(false)
     setQuery('')
     if (input.code) {
@@ -85,9 +86,9 @@ export function Identify({
   function submitSearch() {
     if (!text || busy) return
     if (findCode(items, text) || isShared(items, text)) return identify({ code: text })
-    const exact = results.find((p) => normalized(p.name) === normalized(text))
+    const exact = results.filter((p) => searchName(p.name) === searchName(text))
     const names = results.filter((p) => searchName(p.name).includes(searchName(text)))
-    if (exact) choose(exact)
+    if (exact.length === 1) choose(exact[0])
     else if (names.length === 1) choose(names[0])
     // Partial codes and ambiguous names require a deliberate selection.
   }
@@ -100,11 +101,7 @@ export function Identify({
         previousCode={previousCode}
         onBusy={(v) => {
           setBusy(v)
-          if (v) {
-            setError(undefined)
-            setPending(undefined)
-            setDismissed(false)
-          }
+          if (v) setError(undefined)
         }}
       />
       {error && (
@@ -180,6 +177,24 @@ export function Identify({
           </button>
         )}
       </form>
+      {text && !results.length && (
+        <p role="status">{t('Aucun produit trouvé.', 'No products found.')}</p>
+      )}
+      {!sell && (
+        <button
+          className="link"
+          disabled={busy}
+          onClick={() =>
+            select({
+              input: pending,
+              name: !results.length && text.length <= limits.productName ? text : undefined,
+            })
+          }
+        >
+          <Plus />
+          {t('Nouveau produit', 'New product')}
+        </button>
+      )}
       {pending && !dismissed && !query.trim() && (
         <h3>
           {results.length
@@ -214,6 +229,7 @@ export function Identify({
       {pending && !dismissed && (
         <button
           className="link"
+          disabled={busy}
           onClick={() => {
             if (sell) setPending(undefined)
             else setDismissed(true)
@@ -221,12 +237,6 @@ export function Identify({
           }}
         >
           {t('Aucun de ces produits', 'None of these')}
-        </button>
-      )}
-      {!sell && (
-        <button className="link" disabled={busy} onClick={() => select({ input: pending })}>
-          <Plus />
-          {t('Nouveau produit', 'New product')}
         </button>
       )}
     </>

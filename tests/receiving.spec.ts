@@ -85,7 +85,7 @@ test('offer existing product, prevent duplicates and restock without optional ca
   await click(page, 'New product')
   await page.getByLabel('Product name').fill('cafe 500g')
   await expect(page.getByText(/Similar product/)).toBeVisible()
-  await page.getByLabel('Product name').fill('  CAFÉ  500 g ')
+  await page.getByLabel('Product name').fill('  CAFE  500 g ')
   await page.getByLabel('Units received').fill('5')
   await page.getByLabel('Unit price (€)').fill('9')
   await expect(page.locator('footer button')).toBeDisabled()
@@ -97,6 +97,7 @@ test('offer existing product, prevent duplicates and restock without optional ca
   await page.locator('.matches .product').click()
   await expect(page.getByText('€4.20 per item · 8 in stock')).toBeVisible()
   await expect(page.locator('summary')).toHaveCount(0)
+  await expect(page.getByLabel('Units received')).toHaveValue('5')
   await page.getByLabel('Units received').fill('48')
   await click(page, 'Add 48 units')
   await expect(page.locator('.product b')).toHaveText('56')
@@ -107,6 +108,16 @@ test('offer existing product, prevent duplicates and restock without optional ca
         key: randomUUID(),
         quantity: 1,
         target: { create: { name: 'Duplicate', cents: 100, code: unit } },
+      })
+    ).status(),
+  ).toBe(409)
+  expect(
+    (
+      await send({
+        mode: 'receive',
+        key: randomUUID(),
+        quantity: 2,
+        target: { create: { name: 'Cafe 500 g', cents: 100 } },
       })
     ).status(),
   ).toBe(409)

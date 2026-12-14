@@ -146,7 +146,8 @@ test('lost reply after commit, reopen and replay without any duplicate sale', as
   expect(delivery.status()).toBe(200)
   await page.unroute('**/api/recovery')
   await page.reload()
-  await expect(page.getByRole('status')).toContainText('11 in stock')
+  await expect(page.getByRole('status')).toContainText('Sold 1 · €6.50 · 9 in stock')
+  await expect(page.locator('.product b')).toHaveText('11')
   await expect(page.getByRole('button', { name: 'Next sale' })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(key)
   expect((await post(page.request, baseURL!, 'commit', { key })).status()).toBe(200)
@@ -262,4 +263,30 @@ test('two immediate taps create a single prepared sale', async ({ page, baseURL 
   await expect(page.locator('.product b')).toHaveText('9')
   expect(attempts).toBe(1)
   expect((await snapshot(page.request))[0].history).toHaveLength(2)
+})
+
+test('sale confirmation keeps its original quantity, price and balance after a later delivery', async ({
+  page,
+  baseURL,
+}, info) => {
+  const id = await seed(page, baseURL!)
+  await sale(page)
+  await page.getByLabel('Quantity').fill('3')
+  await click(page, /Sell 3 units/)
+  const notice = page.getByRole('status')
+  await expect(notice).toContainText('Sold 3 · €19.50 · 7 in stock')
+  expect(
+    (
+      await post(page.request, baseURL!, 'stock', {
+        mode: 'receive',
+        key: randomUUID(),
+        quantity: 50,
+        target: { id, cents: 650, expectedCount: 7 },
+      })
+    ).status(),
+  ).toBe(200)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('.product b')).toHaveText('57')
+  await expect(notice).toContainText('Sold 3 · €19.50 · 7 in stock')
+  await page.screenshot({ path: '.cache/' + info.project.name + '-sale-confirmation.png' })
 })

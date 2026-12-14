@@ -75,6 +75,7 @@ test('two sessions see 120 + 24, barcode and photo sales, repricing, and one lin
     for (const p of [manager, staff]) await expect(p.locator('.product b')).toHaveText('142')
     await manager.getByLabel('Search').fill('0200000000011')
     await manager.locator('.product').click()
+    await manager.locator('.manage-product summary').click()
     await click(manager, 'Price and stock')
     await manager.getByLabel('New unit price (€)').fill('6.90')
     await click(manager, 'Update price')

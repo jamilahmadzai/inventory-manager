@@ -15,7 +15,7 @@ For a project already running migrations 001 through 006, use only [007_inventor
 
 1. Verify a fresh backup and schedule the update when the team is idle. Index creation can briefly block writes.
 2. Run migration 007 once in a single transaction with the search path set to `public, pg_catalog`. Confirm that `products_changed`, `product_sales` and `pending_expiry` exist and that an inactive account still cannot read stock or history. Resolve any error before releasing the app.
-3. Deploy the matching Pages build. An older client can still request the full inventory. The new client requests compact balances and daily sales, then fetches history in pages of 50. Verify a product with multiple pages and compare its balance and sales with the pre-update records. If the app needs to roll back, the previous build is compatible with the new indexes and policies.
+3. Deploy the matching Pages build. An older client can still request the full inventory. The new client requests compact balances and fetches history in pages of 50. Only Admin receives daily sales summaries. Verify a product with multiple pages and compare its balance and sales with the pre-update records. If the app needs to roll back, the previous build is compatible with the new indexes and policies.
 
 ## Cloudflare Pages
 

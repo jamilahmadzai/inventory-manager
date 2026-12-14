@@ -157,6 +157,9 @@ export function Capture({
               ),
             }[error]
           }
+          {retake &&
+            ['format', 'size', 'photo', 'label'].includes(error) &&
+            t(' Photo précédente conservée.', ' Previous photo kept.')}
         </p>
       )}
     </>

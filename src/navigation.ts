@@ -11,7 +11,7 @@ export type Screen =
   | { page: 'reverse'; item: Product; event: Movement }
   | { page: 'details'; item: Product; updated?: boolean; reversed?: boolean }
   | { page: 'reference'; item: Product }
-  | { page: 'identify'; mode: Mode; previousCode?: string }
+  | { page: 'identify'; mode: Mode; previousCode?: string; initialQuery?: string }
   | { page: 'entry'; mode: Mode; selection: Selection; fromDetails?: boolean }
 
 export type Navigate = (next: Screen) => void

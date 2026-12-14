@@ -1,5 +1,5 @@
 import { ArrowDownToLine, ArrowUpFromLine, Check, Search } from 'lucide-react'
-import type { Mode, Product } from './inventory.ts'
+import { money, searchProducts, type Mode, type Product, type Movement } from './inventory.ts'
 import type { UI } from './shared.tsx'
 import type { Navigate } from './navigation.ts'
 import { Catalogue } from './Catalogue.tsx'
@@ -7,6 +7,34 @@ import { StockActions } from './StockActions.tsx'
 
 export const initialFilters = { archived: false, category: '', sort: 'recent', query: '' }
 type Filters = typeof initialFilters
+
+export type StockNotice = Pick<Movement, 'delta' | 'balance' | 'totalCents'> & { name: string }
+
+export function Confirmation({
+  notice,
+  t,
+  lang,
+  scanning,
+}: UI & { notice: StockNotice; scanning?: boolean }) {
+  const sold = notice.delta < 0
+  return (
+    <p className="success" role="status">
+      <Check aria-hidden="true" />
+      <span>
+        <strong>{notice.name}</strong>
+        <br />
+        {sold ? t('Vendu', 'Sold') : t('Ajouté', 'Added')} {Math.abs(notice.delta)}
+        {sold && notice.totalCents !== undefined && ' · ' + money(notice.totalCents, lang)}
+        {' · '}
+        {notice.balance}{' '}
+        {sold
+          ? t('en stock après vente', 'in stock after sale')
+          : t('en stock après réception', 'in stock after delivery')}
+        {scanning && <small>{t('Présentez le prochain code.', 'Show the next code.')}</small>}
+      </span>
+    </p>
+  )
+}
 
 export function Home({
   items,
@@ -20,7 +48,7 @@ export function Home({
   items: Product[]
   filters: Filters
   setFilters: (next: Filters) => void
-  notice?: { item: Product; received: boolean }
+  notice?: StockNotice
   go: Navigate
   disabled: boolean
 }) {
@@ -29,15 +57,16 @@ export function Home({
   const archiveCount = items.filter((p) => p.archived).length
   const showingArchive = archived && !!archiveCount
   const canSell = items.some((p) => !p.archived && p.count > 0)
-  const start = (mode: Mode) => go({ page: 'identify', mode })
+  const start = (mode: Mode) => {
+    const unmatched = mode === 'receive' && query.trim() && !searchProducts(items, query).length
+    go({ page: 'identify', mode, initialQuery: unmatched ? query : undefined })
+  }
   return (
     <>
       {notice && (
         <>
-          <p className="success" role="status">
-            <Check /> {notice.item.name} · {notice.item.count} {t('en stock', 'in stock')}
-          </p>
-          {notice.received ? (
+          <Confirmation notice={notice} {...ui} />
+          {notice.delta > 0 ? (
             <button className="link" onClick={() => start('receive')}>
               <ArrowDownToLine size={20} />
               {t('Ajouter un autre produit', 'Add another product')}

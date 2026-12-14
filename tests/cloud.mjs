@@ -176,6 +176,7 @@ try {
   assert.equal(product.count, 9)
   assert.equal(product.history.length, 1)
   assert.deepEqual(product.salesDays, [{ day: '2026-03-30', sales: 1, units: '1', cents: '250' }])
+  assert.deepEqual((await ask('inventory', token)).data.items[0].salesDays, [])
   const history = 'history/' + item.id
   assert.equal((await ask(history, token)).data.history.length, 2)
   await assert.rejects(ask(history + '?from=' + randomUUID(), token), /invalid/)
@@ -208,7 +209,7 @@ try {
     count: 9,
     cents: 250,
   })
-  assert.deepEqual((await ask('inventory', token)).data.items[0].salesDays, [])
+  assert.deepEqual((await ask('inventory', admin)).data.items[0].salesDays, [])
   assert.equal(
     (await ask(history + '?from=' + sale, token)).data.history[0].reversedBy,
     (await ask(history, token)).data.history[0].key,

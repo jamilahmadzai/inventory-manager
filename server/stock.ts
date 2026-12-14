@@ -88,14 +88,27 @@ const movement = `jsonb_strip_nulls(jsonb_build_object(
 
 // Keep older clients on the full ledger until their next reload. The mobile app
 // needs one confirmed balance and exact Paris-day totals, not every past receipt.
-export async function snapshot(c: PoolClient, since = '-1', compact = false): Promise<Product[]> {
+export async function snapshot(
+  c: PoolClient,
+  since = '-1',
+  compact: boolean,
+  role: Member['role'],
+): Promise<Product[]> {
+  const reports = compact && role === 'admin'
   const projection = compact
     ? `
     CROSS JOIN LATERAL (
       SELECT m.seq, jsonb_build_array(${movement}) AS history
       FROM movements m JOIN members a ON a.id=m.member_id
       WHERE m.product_id=p.id ORDER BY m.seq DESC LIMIT 1
-    ) latest
+    ) latest`
+    : `
+    CROSS JOIN LATERAL (
+      SELECT max(m.seq) AS seq, jsonb_agg(${movement} ORDER BY m.seq DESC) AS history
+      FROM movements m JOIN members a ON a.id=m.member_id WHERE m.product_id=p.id
+    ) latest`
+  const dailySales = reports
+    ? `
     CROSS JOIN LATERAL (
       SELECT coalesce(jsonb_agg(d ORDER BY d.day), '[]') AS days FROM (
         SELECT (s.recorded AT TIME ZONE 'Europe/Paris')::date AS day, count(*) AS sales,
@@ -105,16 +118,12 @@ export async function snapshot(c: PoolClient, since = '-1', compact = false): Pr
         GROUP BY 1
       ) d
     ) report`
-    : `
-    CROSS JOIN LATERAL (
-      SELECT max(m.seq) AS seq, jsonb_agg(${movement} ORDER BY m.seq DESC) AS history
-      FROM movements m JOIN members a ON a.id=m.member_id WHERE m.product_id=p.id
-    ) latest`
+    : ''
   const { rows } = await c.query(
     `
     SELECT p.id,p.details,p.count,p.cents,(p.photo IS NOT NULL OR p.photo_digest IS NOT NULL) AS image,
-      latest.history ${compact ? ',report.days' : ''}
-    FROM products p ${projection}
+      latest.history ${reports ? ',report.days' : ''}
+    FROM products p ${projection} ${dailySales}
     WHERE p.changed_revision > $1 ORDER BY p.changed_revision DESC, latest.seq DESC`,
     [since],
   )
@@ -124,7 +133,8 @@ export async function snapshot(c: PoolClient, since = '-1', compact = false): Pr
     count: Number(p.count),
     cents: Number(p.cents),
     history: p.history,
-    salesDays: p.days,
+    // Earlier mobile builds expect an array on every compact product.
+    salesDays: compact ? (p.days ?? []) : undefined,
     photo: p.image ? '/api/photo/' + p.id + '?v=' + (p.details.referenceVersion ?? 0) : undefined,
   }))
 }
@@ -185,10 +195,12 @@ export async function prepare(c: PoolClient, user: Member, body: unknown) {
 async function recorded(c: PoolClient, user: Member, key: string) {
   return (
     await c.query(
-      'SELECT product_id AS id,request_id AS key,kind,reverses FROM movements WHERE request_id=$1 AND member_id=$2',
+      `SELECT jsonb_build_object('id',product_id,'key',request_id,'kind',kind,'reverses',reverses,
+        'delta',delta,'balance',balance,'totalCents',total_cents) AS receipt
+       FROM movements WHERE request_id=$1 AND member_id=$2`,
       [key, user.id],
     )
-  ).rows[0]
+  ).rows[0]?.receipt
 }
 async function pending(c: PoolClient, key: string) {
   const row = (

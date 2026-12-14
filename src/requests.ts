@@ -28,7 +28,7 @@ export function unfinished(user: string) {
     return null // Storage unavailable. Do not start a second request.
   }
 }
-export type Receipt = {
+export type Receipt = Pick<Movement, 'delta' | 'balance' | 'totalCents'> & {
   id: string
   key: string
   kind: NonNullable<Movement['kind']>

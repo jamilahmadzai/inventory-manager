@@ -78,6 +78,7 @@ test('long product names stay readable, invalid and unchanged prices explain the
   await expect(page.locator('.hero')).toHaveCount(0)
   await expect(page.locator('main')).toHaveCSS('animation-name', 'none')
   await fits()
+  await page.locator('.manage-product summary').click()
   await click('Price and stock')
   const input = page.getByLabel('New unit price (€)')
   for (const price of ['-2', '0', '4,222', '2.50']) {
@@ -135,4 +136,35 @@ test('the first inventory read shows placeholders and sign-in shows a working br
     path: '.cache/' + info.project.name + '-signin-light.png',
     animations: 'disabled',
   })
+})
+
+test('Admin can cancel or confirm a role change and disabling an employee', async ({
+  page,
+  baseURL,
+}) => {
+  const account = user('luc')
+  await post(page.request, baseURL!, 'team', { action: 'add', ...account, role: 'staff' })
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  await openAccount(page)
+  const member = page.locator('summary').filter({ hasText: account.name })
+  await member.click()
+  for (const [action, expected] of [
+    ['Make Manager', 'Manager'],
+    ['Disable account', 'Disabled'],
+  ]) {
+    const button = page.getByRole('button', { name: action, exact: true })
+    for (const accept of [false, true]) {
+      const message = page.waitForEvent('dialog').then(async (d) => {
+        const text = d.message()
+        if (accept) await d.accept()
+        else await d.dismiss()
+        return text
+      })
+      await button.click()
+      expect(await message).toContain(account.name)
+      if (accept) await expect(member).toContainText(expected)
+      else await expect(button).toBeEnabled()
+    }
+  }
 })

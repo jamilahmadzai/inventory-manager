@@ -253,7 +253,9 @@ export function updateReference(
     }
     const others = items.filter((p) => p.id !== product.id)
     if (
-      others.some((p) => normalized(p.name) === normalized(updated.name)) ||
+      (name !== undefined &&
+        updated.name !== product.name &&
+        others.some((p) => searchName(p.name) === searchName(updated.name))) ||
       (updated.carton && codeKey(updated.carton.code) === codeKey(updated.code))
     )
       throw new InventoryError('duplicate')
@@ -314,7 +316,7 @@ export function apply(items: Product[], change: Change, at: number): Product[] {
     )
       throw new InventoryError('invalid')
     if (
-      items.some((p) => normalized(p.name) === normalized(d.name)) ||
+      items.some((p) => searchName(p.name) === searchName(d.name)) ||
       (d.code && (findCode(items, d.code) || isShared(items, d.code))) ||
       (d.carton && (findCode(items, d.carton.code) || isShared(items, d.carton.code)))
     )

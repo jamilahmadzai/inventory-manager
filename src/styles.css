@@ -240,7 +240,11 @@ footer {
   margin-top: 0;
   padding: 12px 0;
 }
+.manage-product > summary {
+  padding-inline: 8px;
+}
 .archive-action {
+  width: 100%;
   color: var(--muted);
 }
 .reference .link {

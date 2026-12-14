@@ -51,6 +51,9 @@ export function Recovery({
         if (
           status.key !== request ||
           !status.id ||
+          !Number.isSafeInteger(status.balance) ||
+          !Number.isSafeInteger(status.delta) ||
+          (status.kind === 'sell' && !Number.isSafeInteger(status.totalCents)) ||
           !['sell', 'receive', 'price', 'correction'].includes(status.kind)
         )
           throw Error('unconfirmed')

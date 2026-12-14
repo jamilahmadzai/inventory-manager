@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Check, RefreshCw } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronLeft, RefreshCw } from 'lucide-react'
 import {
   InventoryError,
   isRejectedChange,
@@ -20,7 +20,7 @@ import { Identify } from './Identify.tsx'
 import { Reference } from './Reference.tsx'
 import { loadHistory, Reverse } from './History.tsx'
 import { Entry } from './Entry.tsx'
-import { Home, initialFilters } from './Home.tsx'
+import { Home, initialFilters, Confirmation, type StockNotice } from './Home.tsx'
 import { ProductDetails } from './ProductDetails.tsx'
 import { useInventorySync } from './useInventorySync.ts'
 import { screenTitle, type Screen } from './navigation.ts'
@@ -52,8 +52,8 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
   })
   const [screen, setScreen] = useState<Screen>({ page: 'home' })
   const [filters, setFilters] = useState(initialFilters)
-  const [notice, setNotice] = useState<{ id: string; received: boolean }>()
-  const noted = items.find((p) => p.id === notice?.id)
+  const [notice, setNotice] = useState<StockNotice>()
+  const listScroll = useRef(0)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState(() => unfinished(initialUser.id))
   const storageBlocked = pending === null
@@ -65,12 +65,21 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     document.title = t('Inventaire', 'Inventory') + ' · Pamir Inventory'
     saveLanguage(lang)
   }, [lang])
-  useEffect(() => {
-    window.scrollTo(0, 0)
+  // Browser Back otherwise applies the details page's scroll after our list renders.
+  useLayoutEffect(() => {
+    const previous = history.scrollRestoration
+    history.scrollRestoration = 'manual'
+    return () => {
+      history.scrollRestoration = previous
+    }
+  }, [])
+  useLayoutEffect(() => {
+    window.scrollTo(0, screen.page === 'home' ? listScroll.current : 0)
     if (!document.activeElement?.matches('input[autofocus], .receipt input'))
       heading.current?.focus({ preventScroll: true })
   }, [screen.page])
   function go(next: Screen) {
+    if (screen.page === 'home') listScroll.current = window.scrollY
     setNotice(undefined)
     setScreen(next)
   }
@@ -133,6 +142,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     )
     if (saved && !item) throw new InventoryError('offline')
     refresh(data)
+    listScroll.current = 0
     setFilters((prev) => ({ ...initialFilters, sort: prev.sort }))
     forget(user.id, key)
     if (pending) setPending(unfinished(user.id))
@@ -140,7 +150,12 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
     if (item && (event?.kind === 'price' || event?.kind === 'correction'))
       go({ page: 'details', item, updated: true, reversed: !!event.reverses })
     else {
-      setNotice(item ? { id: item.id, received: event?.kind === 'receive' } : undefined)
+      // The receipt belongs to this transaction even if another employee changes stock.
+      setNotice(
+        item && event
+          ? { name: item.name, delta: event.delta, balance: event.balance, totalCents: event.totalCents }
+          : undefined,
+      )
       const previousCode =
         screen.page === 'entry' &&
         event?.kind === 'sell' &&
@@ -324,7 +339,7 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
             items={items}
             filters={filters}
             setFilters={setFilters}
-            notice={noted && !failed ? { item: noted, received: !!notice?.received } : undefined}
+            notice={failed ? undefined : notice}
             go={go}
             disabled={failed || saving}
           />
@@ -333,16 +348,11 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         ))}
       {screen.page === 'identify' && (
         <>
-          {noted && screen.previousCode && !failed && (
-            <p className="success" role="status">
-              <Check />
-              {noted.name} · {noted.count}{' '}
-              {t('en stock. Présentez le prochain code.', 'in stock. Show the next code.')}
-            </p>
-          )}
+          {notice && screen.previousCode && !failed && <Confirmation {...ui} notice={notice} scanning />}
           <Identify
             {...ui}
             previousCode={screen.previousCode}
+            initialQuery={screen.initialQuery}
             mode={screen.mode}
             items={items}
             select={(selection) => go({ page: 'entry', mode: screen.mode, selection })}
@@ -353,7 +363,9 @@ export default function App({ initialUser, recovered }: { initialUser: Member; r
         <Entry
           key={screen.selection.item?.id ?? 'new'}
           items={items}
-          useExisting={(item) => go({ page: 'entry', mode: 'receive', selection: { item } })}
+          useExisting={(item, quantity) =>
+            go({ page: 'entry', mode: 'receive', selection: { item, quantity } })
+          }
           {...ui}
           mode={screen.mode}
           selection={screen.selection}

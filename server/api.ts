@@ -90,11 +90,15 @@ export async function api(
 
   if (typeof since === 'string' && /^\d{1,19}$/.test(since) && BigInt(since) <= BigInt(shop.revision)) {
     if (!post && since === shop.revision) return { data: { user, ...shop } }
-    return { data: { user, ...shop, updates: await snapshot(c, since, compact) } }
+    return { data: { user, ...shop, updates: await snapshot(c, since, compact, user.role) } }
   }
   const unchanged = !post && url.searchParams.get('since') === shop.revision
   return {
-    data: { user, ...shop, items: unchanged ? undefined : await snapshot(c, undefined, compact) },
+    data: {
+      user,
+      ...shop,
+      items: unchanged ? undefined : await snapshot(c, undefined, compact, user.role),
+    },
   }
 }
 export function failure(error: unknown) {

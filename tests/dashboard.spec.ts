@@ -64,6 +64,7 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
   await expect(names).toHaveText(['Tea'])
   await report(['3', '17', '€39.50'])
   await names.click()
+  await page.locator('.manage-product summary').click()
   await click('Edit product')
   await expect(page.getByLabel('Category')).toHaveValue('Hot drinks')
   await page.getByLabel('Category').fill('Herbal')
@@ -74,6 +75,7 @@ test('add and edit a category, filter and sort while dashboard totals stay globa
   await page.getByLabel('Category').selectOption({ label: 'Herbal' })
   await expect(names).toHaveText(['Tea'])
   await names.click()
+  await page.locator('.manage-product summary').click()
   await click('Edit product')
   await page.getByLabel('Category').fill('')
   await click('Save changes')
@@ -157,12 +159,22 @@ test('staff and managers keep product access without admin reports in their sett
   baseURL,
   browser,
 }) => {
+  const id = randomUUID()
   await post(page.request, baseURL!, 'stock', {
     mode: 'receive',
-    key: randomUUID(),
-    quantity: 2,
+    key: id,
+    quantity: 3,
     target: { create: { name: 'Tea', cents: 200 } },
   })
+  await post(page.request, baseURL!, 'stock', {
+    mode: 'sell',
+    key: randomUUID(),
+    quantity: 1,
+    target: { id, cents: 200, expectedCount: 3 },
+  })
+  const headers = { 'X-Inventory-View': 'compact' }
+  const admin = await (await page.request.get('/api/inventory', { headers })).json()
+  expect(admin.items[0].salesDays).toMatchObject([{ sales: 1, units: '1', cents: '200' }])
   for (const role of ['staff', 'manager']) {
     const account = user(role)
     expect(
@@ -171,6 +183,10 @@ test('staff and managers keep product access without admin reports in their sett
     const member = await browser.newPage({ baseURL })
     try {
       expect((await post(member.request, baseURL!, 'login', account)).status()).toBe(200)
+      for (const scope of [headers, { ...headers, 'X-Inventory-Revision': '0' }]) {
+        const data = await (await member.request.get('/api/inventory', { headers: scope })).json()
+        expect((data.items ?? data.updates)[0].salesDays).toEqual([])
+      }
       await member.goto('/')
       await switchHomeToEnglish(member)
       await expect(member.locator('.product b')).toHaveText('2')

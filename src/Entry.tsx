@@ -8,7 +8,7 @@ import {
   cleanCategory,
   findCode,
   isShared,
-  normalized,
+  searchName,
   similarNames,
   type Product,
   errorCode,
@@ -34,7 +34,7 @@ export function Entry({
 }: UI & {
   mode: Mode
   items: Product[]
-  useExisting: (p: Product) => void
+  useExisting: (p: Product, quantity: string) => void
   selection: Selection
   saving: boolean
   offline: boolean
@@ -43,10 +43,10 @@ export function Entry({
 }) {
   const { item, input } = selection
   const sell = mode === 'sell'
-  const [name, setName] = useState('')
+  const [name, setName] = useState(selection.name ?? '')
   const [category, setCategory] = useState('')
   const [price, setPrice] = useState('')
-  const [qty, setQty] = useState(sell ? '1' : '')
+  const [qty, setQty] = useState(selection.quantity ?? (sell ? '1' : ''))
   const [picture, setPicture] = useState(input)
   const [takingPhoto, setTakingPhoto] = useState(false)
   const [code, setCode] = useState(input?.code ?? '')
@@ -63,7 +63,7 @@ export function Entry({
   const base = item?.count ?? 0
   const after = base + (sell ? -quantity : quantity)
   const claimed =
-    !item && (findCode(items, code.trim()) ?? items.find((p) => normalized(p.name) === normalized(name)))
+    !item && (findCode(items, code.trim()) ?? items.find((p) => searchName(p.name) === searchName(name)))
   const blockedCode = !item && code.trim() && isShared(items, code.trim())
   const matches = item
     ? []
@@ -235,7 +235,7 @@ export function Entry({
                 lang={lang}
                 item={p}
                 disabled={p.archived}
-                choose={() => useExisting(p)}
+                choose={() => useExisting(p, qty)}
               />
             ))}
           </section>

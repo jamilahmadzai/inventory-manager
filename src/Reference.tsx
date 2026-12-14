@@ -8,7 +8,7 @@ import {
   codeKey,
   findCode,
   isShared,
-  normalized,
+  searchName,
   errorCode,
   type Product,
   type ReferenceChange,
@@ -46,7 +46,7 @@ export function Reference({
   const categoryChanged = cleanCategory(category) !== (item.category ?? '')
   const dirty = !!(categoryChanged || photo || flag || codeChanged || renamed || unblock)
   const others = items.filter((p) => p.id !== item.id)
-  const duplicateName = others.some((p) => normalized(p.name) === normalized(name))
+  const duplicateName = renamed && others.some((p) => searchName(p.name) === searchName(name))
   const duplicate =
     !!unit &&
     (codeKey(unit) === codeKey(item.carton?.code) ||

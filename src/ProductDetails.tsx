@@ -88,14 +88,21 @@ export function ProductDetails({
         </Feedback>
       )}
       {!item.archived && (
-        <>
-          <StockActions
-            t={t}
-            disabled={disabled}
-            canSell={item.count > 0}
-            start={(mode) => go({ page: 'entry', mode, selection: { item }, fromDetails: true })}
-          />
-          {manage && (
+        <StockActions
+          t={t}
+          disabled={disabled}
+          canSell={item.count > 0}
+          start={(mode) => go({ page: 'entry', mode, selection: { item }, fromDetails: true })}
+        />
+      )}
+      {manage ? (
+        item.archived ? (
+          <button className="link" disabled={disabled} onClick={toggleArchive}>
+            {t('Restaurer le produit', 'Restore product')}
+          </button>
+        ) : (
+          <details className="manage-product">
+            <summary>{t('Gérer le produit', 'Manage product')}</summary>
             <div className="pair bulk-actions">
               {(['add', 'remove'] as const).map((bulk) => (
                 <button
@@ -108,25 +115,30 @@ export function ProductDetails({
                 </button>
               ))}
             </div>
-          )}
-          <div className={manage ? 'pair product-tools' : 'product-tools'}>
-            <button className="link" disabled={disabled} onClick={() => go({ page: 'reference', item })}>
-              {editLabel(manage, t)}
-            </button>
-            {manage && (
+
+            <div className="pair product-tools">
+              <button
+                className="link"
+                disabled={disabled}
+                onClick={() => go({ page: 'reference', item })}
+              >
+                {editLabel(true, t)}
+              </button>
               <button className="link" disabled={disabled} onClick={() => go({ page: 'amend', item })}>
                 {t('Prix et stock', 'Price and stock')}
               </button>
-            )}
-          </div>
-        </>
-      )}
-      {manage && (
-        <button className="link archive-action" disabled={disabled} onClick={toggleArchive}>
-          {item.archived
-            ? t('Restaurer le produit', 'Restore product')
-            : t('Archiver le produit', 'Archive product')}
-        </button>
+            </div>
+            <button className="link archive-action" disabled={disabled} onClick={toggleArchive}>
+              {t('Archiver le produit', 'Archive product')}
+            </button>
+          </details>
+        )
+      ) : (
+        !item.archived && (
+          <button className="link" disabled={disabled} onClick={() => go({ page: 'reference', item })}>
+            {editLabel(false, t)}
+          </button>
+        )
       )}
       <History
         {...ui}

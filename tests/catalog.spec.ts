@@ -110,6 +110,7 @@ test('catalogue edits, shared-code repair, archive and restore preserve stock an
   const id = await seed(page, url)
   await open(page)
   await page.locator('.product').click()
+  await page.locator('.manage-product summary').click()
   await click(page, 'Edit product')
   await page.getByLabel('Product name').fill('Café 275 g')
   await expect(page.locator('details')).toHaveCount(0)
@@ -123,15 +124,18 @@ test('catalogue edits, shared-code repair, archive and restore preserve stock an
   await page.screenshot({ path: '.cache/' + info.project.name + '-catalogue.png', fullPage: true })
   await click(page, 'Save changes')
   await expect(page.getByText('Case × 12 · BOX-12')).toBeVisible()
+  await page.locator('.manage-product summary').click()
   await click(page, 'Edit product')
   await page.getByRole('checkbox').check()
   await click(page, 'Save changes')
+  await page.locator('.manage-product summary').click()
   await click(page, 'Edit product')
   await click(page, 'Unblock · BEAN-2')
   await page.getByLabel('Individual code').fill('BEAN-2')
   await click(page, 'Save changes')
   await expect(page.getByText('Code · BEAN-2')).toBeVisible()
   page.once('dialog', (d) => d.accept())
+  await page.locator('.manage-product summary').click()
   await click(page, 'Archive product')
   await expect(button(page, 'Sell')).toHaveCount(0)
   await expect(page.locator('.movement')).toHaveCount(1)
@@ -243,6 +247,7 @@ test('long histories keep actions in view and both Back controls protect drafts 
   await click(page, 'Add')
   await click(page, 'Back')
   await expect(page.locator('.movement')).toHaveCount(50)
+  await page.locator('.manage-product summary').click()
   await click(page, 'Edit product')
   await page.getByLabel('Product name').fill('Draft')
   page.once('dialog', (d) => d.dismiss())
@@ -304,5 +309,75 @@ test('catalogue edits require an admin or manager on the server', async ({ page,
     expect((await edit({ name: 'Another edit' })).status()).toBe(409)
   } finally {
     await other.close()
+  }
+})
+
+test('long catalogue restores position and offers creation before the list', async ({
+  page,
+  baseURL,
+}, info) => {
+  for (let i = 0; i < 24; i++) {
+    expect(
+      (
+        await post(page.request, baseURL!, 'stock', {
+          mode: 'receive',
+          key: randomUUID(),
+          quantity: 5,
+          target: { create: { name: 'Coffee ' + i, cents: 150 } },
+        })
+      ).status(),
+    ).toBe(200)
+  }
+  await open(page)
+  const row = page.locator('.product').nth(15)
+  for (const back of [() => click(page, 'Back'), () => page.goBack()]) {
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await expect(row).toBeInViewport()
+    // Tap directly so locator auto-scrolling cannot move the list before selection.
+    const box = (await row.boundingBox())!
+    const y = await page.evaluate(() => window.scrollY)
+    expect(y).toBeGreaterThan(500)
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(button(page, 'Bulk remove')).toBeHidden()
+    await expect(page.getByText('Manage product')).toBeVisible()
+    await back()
+    await expect(row).toBeInViewport()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y)
+  }
+  await click(page, 'Add')
+  await expect(button(page, 'New product')).toBeInViewport()
+  await page.screenshot({ path: '.cache/' + info.project.name + '-add-list.png' })
+  await click(page, 'Back')
+  await page.getByLabel('Search').fill('Organic milk')
+  await click(page, 'Add')
+  await expect(search(page)).toHaveValue('Organic milk')
+  await expect(page.getByText('No products found.')).toBeVisible()
+  await click(page, 'New product')
+  await expect(page.getByLabel('Product name')).toHaveValue('Organic milk')
+})
+
+test('failed photo replacement keeps the last image alongside an unmatched name', async ({
+  page,
+  baseURL,
+}) => {
+  await seed(page, baseURL!)
+  await open(page)
+  for (const mode of ['Sell', 'Add']) {
+    await click(page, mode)
+    await uploadPhoto(page)
+    const previous = await page.locator('.review img').getAttribute('src')
+    await page
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('bad') })
+    await expect(page.getByRole('alert')).toContainText('Cannot read')
+    await expect(page.locator('.review img')).toHaveAttribute('src', previous!)
+    await search(page).fill('Milk 1 L')
+    await expect(page.getByText('No products found.')).toBeVisible()
+    if (mode === 'Sell') await click(page, 'Back')
+    else {
+      await click(page, 'New product')
+      await expect(page.getByLabel('Product name')).toHaveValue('Milk 1 L')
+      await expect(page.locator('.hero img')).toHaveAttribute('src', previous!)
+    }
   }
 })

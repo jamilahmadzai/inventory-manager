@@ -76,6 +76,32 @@ export function Team({
       setBusy(false)
     }
   }
+  function changeRole(member: Account) {
+    const role = member.role === 'staff' ? 'manager' : 'staff'
+    const label = roleLabel(role, t)
+    if (
+      window.confirm(
+        t(
+          `Attribuer le rôle « ${label} » à ${member.name} ?`,
+          `Change ${member.name}’s role to ${label}?`,
+        ),
+      )
+    )
+      update({ action: 'role', id: member.id, role })
+  }
+  function toggleAccess(member: Account) {
+    if (
+      member.active &&
+      !window.confirm(
+        t(
+          `Désactiver le compte de ${member.name} et fermer ses sessions ?`,
+          `Disable ${member.name}’s account and sign them out?`,
+        ),
+      )
+    )
+      return
+    update({ action: 'active', id: member.id, active: !member.active })
+  }
   function update(
     data: { action: string; id?: string; role?: Role; active?: boolean },
     form?: HTMLFormElement,
@@ -176,25 +202,13 @@ export function Team({
                       {m.name} · {m.active ? roleLabel(m.role, t) : t('Désactivé', 'Disabled')}
                     </span>
                   </summary>
-                  <button
-                    className="secondary"
-                    onClick={() =>
-                      update({
-                        action: 'role',
-                        id: m.id,
-                        role: m.role === 'staff' ? 'manager' : 'staff',
-                      })
-                    }
-                  >
+                  <button className="secondary" onClick={() => changeRole(m)}>
                     {m.role === 'staff'
                       ? t('Nommer responsable', 'Make Manager')
                       : t('Passer en employé', 'Make Staff')}
                   </button>
                   {feedback('role' + m.id)}
-                  <button
-                    className="link"
-                    onClick={() => update({ action: 'active', id: m.id, active: !m.active })}
-                  >
+                  <button className="link" onClick={() => toggleAccess(m)}>
                     {m.active
                       ? t('Désactiver le compte', 'Disable account')
                       : t('Réactiver le compte', 'Enable account')}

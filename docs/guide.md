@@ -7,7 +7,7 @@ Use the eye button to show or hide the contents of a password or backup passphra
 ## Set up the team
 
 1. On the hosted app, the owner signs in as **admin** with the password set in Supabase. Only the [local development server](#run-locally) offers first-visit Admin creation. Keep your password safe.
-2. Open **Profile & settings / Profil et réglages**, choose **Team / Équipe** and select **Add team member / Ajouter un membre**. Enter a username, choose **Staff / Employé** or **Manager / Responsable**, and set a unique password for that person. They can keep signing in with it until they change it or an Admin resets it. No first-login change is required. Each new form defaults to Staff. Create a separate account for each person. Admin can switch to **Settings / Réglages** for the shop name, password, encrypted backup and installation. Staff and Managers can change their password and find installation instructions in their profile. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name.
+2. Open **Profile & settings / Profil et réglages**, choose **Team / Équipe** and select **Add team member / Ajouter un membre**. Enter a username, choose **Staff / Employé** or **Manager / Responsable**, and set a unique password for that person. They can keep signing in with it until they change it or an Admin resets it. No first-login change is required. Each new form defaults to Staff. Create a separate account for each person. Admin can switch to **Settings / Réglages** for the shop name, password, encrypted backup and installation. Staff and Managers can change their password and find installation instructions in their profile. Admin can reset other people's passwords, revoke sessions, disable access, change roles and edit the shop name. Confirm the username before changing a role or disabling an account. Cancelling leaves access unchanged.
 3. To try two roles at once, use different browsers or separate browser profiles or separate phones. Tabs in the same profile share a login. Active sessions refresh the shared inventory roughly every four seconds.
 
 | Role | Permissions |
@@ -59,11 +59,11 @@ Scan one individual product or choose a photo. Enter the total number of units r
 
 Previously linked carton codes still work. Scan a saved carton code or select **Cases / Cartons** on a delivery for an existing pack size. Review the conversion before confirming. Switching between units and cases clears the quantity to prevent accidental conversion.
 
-When a name resembles an existing product, check the suggested sizes. Choose the matching product to receive more at its saved price, or keep a distinct name for a new variant. Exact name or code collisions block creation. Product photos give suggestions that require a human choice.
+When a name resembles an existing product, check the suggested sizes. Choose the matching product to receive more at its saved price, or keep a distinct name for a new variant. Names that differ only by accents, letter case or extra spaces count as duplicates. Existing products stay separate. Selecting an existing product keeps your entered quantity and uses its saved price. Duplicate codes also block creation. Product photos give suggestions that require a human choice.
 
 ## Add or remove multiple units
 
-For a manual adjustment, sign in as Admin or Manager and open the product.
+For a manual adjustment, sign in as Admin or Manager, open the product and expand **Manage product / Gérer le produit**.
 
 1. Choose **Bulk add / Ajout en lot** or **Bulk remove / Retrait en lot**.
 2. Enter the number of units to add or remove and the reason. For example, with 200 in stock, entering 100 under **Bulk remove** previews **200 → 100**.
@@ -76,14 +76,14 @@ For deliveries and sales, everyone including Staff can use **Add / Ajouter** or 
 ## Sell consecutive items
 
 1. Choose **Sell / Vendre** and scan the individual code, upload a picture or find the product by name. Check the size and name. A carton code cannot sell a whole case. Choose the correct match for a photo.
-2. Review the quantity (one by default), EUR price, total and resulting stock. Confirm the sale. Scanning alone never deducts stock.
+2. Review the quantity (one by default), EUR price, total and resulting stock. Confirm the sale. Scanning alone never deducts stock. The confirmation shows the quantity sold, the EUR total and the balance immediately after that sale. The product list shows the latest balance, including later changes by teammates.
 3. After a live scan, the camera restarts when stock remains. Move the previous label out of view before scanning the same code again. A repeated frame cannot confirm a sale. Use **Back / Retour** to finish. After a photo or manual sale, use **Next sale / Vente suivante**. A sold-out item still appears in inventory with **0**.
 
 ## Browse product history
 
 Open a product to see up to 50 movements, newest first. Choose **Older movements / Opérations plus anciennes** to continue or **Previous page / Page précédente** to return. You can follow the link between a reversal and its original even when they are on different pages. If the history request fails, use **Retry / Réessayer**. Loading older entries requires a connection.
 
-Stock refreshes include the latest movement and sales totals for each Paris calendar day on which the product had sales. The dashboard covers the entire ledger even when only one page of history is open. Backups still include every movement.
+Stock refreshes include the latest movement. Only Admin receives the sales summaries for each Paris calendar day. All roles can still review individual product history. The dashboard covers the entire ledger even when only one page of history is open. Backups still include every movement.
 
 ## Reverse a mistake
 
@@ -128,19 +128,21 @@ Use the category selector under search to show one group or **Uncategorized / Sa
 
 Search by product name or any part of a unit or carton code. Searching for `Cafe` also finds `Café`. On **Add** or **Sell**, Enter opens an exact code or an unambiguous name. If several products match, select the correct size. An exact carton code selects cases for a delivery and shows a warning during a sale. For an unknown code, choose **Use as code / Utiliser comme code** explicitly.
 
+If a name search finds nothing, choose **New product / Nouveau produit** above the list to use the search as the name. An unreadable replacement photo keeps the last usable image.
+
 On **Add**, choose **None of these / Aucun de ces produits** to dismiss photo suggestions. The preview stays available for **New product / Nouveau produit**. On **Sell**, dismissing the suggestions clears the temporary picture.
 
-The product's **Add** and **Sell** buttons appear above history. Opening either from a product and going back returns to that product. Cancel the discard prompt to keep editing. Drafts are held in the open screen only. Save before closing the app or switching accounts.
+The product's **Add** and **Sell** buttons appear above history. Returning to the catalogue restores your scroll position. Opening either from a product and going back returns to that product. Cancel the discard prompt to keep editing. Drafts are held in the open screen only. Save before closing the app or switching accounts.
 
 ## Edit, archive or restore a product
 
-Admin and Manager can open **Edit product / Modifier le produit** to rename a product and clear or replace its individual code. Clear an incorrect individual code before scanning its replacement. Saving these changes preserves existing stock and carton information.
+Admin and Manager can expand **Manage product / Gérer le produit** for adjustments, price changes, edits and archiving. Choose **Edit product / Modifier le produit** to rename a product and clear or replace its individual code. Clear an incorrect individual code before scanning its replacement. Saving these changes preserves existing stock and carton information.
 
 Choose **Archive product / Archiver le produit** and confirm to remove a product from the active list. The stock, photo, price and history stay intact. Its name and codes remain reserved. Open **Archived products / Produits archivés** to review it. Admin or Manager can select **Restore product / Restaurer le produit** to enable deliveries and sales again.
 
 ## Add a missing code or update a picture
 
-1. Open a product and choose **Photo and code / Photo et code** as Staff or **Edit product / Modifier le produit** as Manager or Admin. You can scan the individual label, type a missing unit code or use **Choose photo / Choisir une photo**. A picture containing a readable code is used for the code only.
+1. Open a product and choose **Photo and code / Photo et code** as Staff or **Manage product / Gérer le produit → Edit product / Modifier le produit** as Manager or Admin. You can scan the individual label, type a missing unit code or use **Choose photo / Choisir une photo**. A picture containing a readable code is used for the code only.
 2. To add or replace the visual reference, take a clear front view without a visible code. Check the preview and tap **Save changes / Enregistrer**. The quantity, unit price and movement history stay intact. The local database keeps one resized reference image per item. Sale images are temporary.
 3. If several products share a code, check the box to unlink and block it, then save. This blocks reuse in this inventory. Only flag confirmed shared codes. To correct a mistaken block, Admin or Manager can reopen that product, tap **Unblock / Débloquer** beside the code, then save. Enter the code in the individual code field to link it again to that product, or leave it free for another item. A code containing only a website homepage is treated as generic automatically. Other links are handled as text and never opened.
 4. To check a match, choose **Sell / Vendre** and use a different picture of the same item. Compare the size and name in the suggestions. If no item fits, choose **None of these / Aucun de ces produits**, then search manually or take another photo. Only a confirmed sale deducts stock.

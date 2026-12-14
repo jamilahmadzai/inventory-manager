@@ -67,6 +67,18 @@ test('Reject duplicate names, code collisions, stale sales and negative balances
   assert.throws(() => apply(sold, next('fraction', 'receive', 0.1, 0), 5), /invalid/)
   assert.equal(sold[0].history.length, 2)
 })
+test('ignore accents for new names and renames without changing older distinct records', () => {
+  const product = (id, name) => ({ id, name, history: [], cents: 100, count: 4 })
+  const items = [product('one', 'Café 250 g'), product('two', 'Tea')]
+  assert.throws(
+    () => updateReference(items, { id: 'two', name: 'CAFE  250 G', version: 0 }, 'manager'),
+    /duplicate/,
+  )
+  const legacy = [...items, product('three', 'Cafe 250 g')]
+  const changed = updateReference(legacy, { id: 'one', category: 'Drinks', version: 0 }, 'manager')
+  assert.equal(changed.length, 3)
+  assert.equal(changed.find((p) => p.id === 'three').count, 4)
+})
 test('A 12-digit UPC and the equivalent EAN scan resolve to one product', () => {
   const existing = apply([], { ...first, target: { create: { ...product, code: '012345678905' } } }, 0)
   assert.equal(findCode(existing, '0012345678905')?.name, product.name)
