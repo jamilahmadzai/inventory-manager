@@ -4,7 +4,9 @@ const side = 48
 const cells = side * side
 export type Region = { x: number; y: number; w: number; h: number }
 
-export function subject(data: Uint8ClampedArray): Region | undefined {
+type Focus = 'package' | 'label'
+
+export function subject(data: Uint8ClampedArray, focus: Focus = 'package'): Region | undefined {
   const mask = new Uint8Array(cells)
   const hue = new Float32Array(cells)
   let coloured = 0
@@ -79,8 +81,9 @@ export function subject(data: Uint8ClampedArray): Region | undefined {
         }
       }
     }
-    if (kind === 1 && queue.length >= cells * 0.025) {
-      // Narrow attachments can pull the bounding box away from the product.
+    // Trim narrow attachments for the colour comparison only. Text can extend
+    // onto a neck or a tapered label outside the main colour band.
+    if (focus === 'package' && kind === 1 && queue.length >= cells * 0.025) {
       const across = new Uint8Array(side),
         down = new Uint8Array(side)
       for (const cell of queue) {
@@ -134,13 +137,13 @@ export async function photoFrame(url: string) {
   throw Error('Empty image frame')
 }
 
-export function locate(image: HTMLCanvasElement) {
+export function locate(image: HTMLCanvasElement, focus: Focus = 'package') {
   const thumbnail = document.createElement('canvas')
   thumbnail.width = thumbnail.height = side
   const ctx = thumbnail.getContext('2d')!
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(image, 0, 0, side, side)
-  return subject(ctx.getImageData(0, 0, side, side).data)
+  return subject(ctx.getImageData(0, 0, side, side).data, focus)
 }
 
 export function focusedImage(

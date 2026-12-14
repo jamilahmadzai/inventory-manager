@@ -24,7 +24,7 @@ export function useLabel(url?: string) {
     photoFrame(url)
       .then((image) => {
         if (stopped) return
-        const area = locate(image)
+        const area = locate(image, 'label')
         const pixels = (canvas: HTMLCanvasElement) =>
           canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
         const original = pixels(image)

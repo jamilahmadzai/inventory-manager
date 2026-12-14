@@ -444,3 +444,42 @@ test('shared artwork does not identify a different colour variant, even without 
   await click(page, 'Back')
   await expect(page.locator('.product b')).toHaveText(['6', '6'])
 })
+
+test('the label reader keeps words on the narrow part of a package', async ({ page }) => {
+  await page.goto('/')
+  await switchHomeToEnglish(page)
+  const input = page.locator('input[type=file]').last()
+  await click(page, 'Add')
+  await input.setInputFiles('tests/samples/tea.png')
+  await save(page, 'Cedar Roast')
+
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 480
+    canvas.height = 560
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#555'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = '#e9c256'
+    ctx.fillRect(160, 135, 160, 135)
+    ctx.fillRect(60, 260, 360, 165)
+    ctx.fillStyle = '#192c23'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 34px sans-serif'
+    ctx.fillText('CEDAR', 240, 205)
+    ctx.font = 'bold 46px sans-serif'
+    ctx.fillText('ROAST', 240, 356)
+    return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
+  })
+  await click(page, 'Sell')
+  await input.setInputFiles({
+    name: 'bottle.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from(data, 'base64'),
+  })
+  await expect(page.getByText('None of these')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('.product strong')).toHaveText('Cedar Roast')
+  await expect(page.locator('.similarity')).toHaveText('Name on label')
+  await click(page, 'Back')
+  await expect(page.locator('.product b')).toHaveText('6')
+})
